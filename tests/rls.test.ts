@@ -1,0 +1,183 @@
+/**
+ * Tests RLS sur un Postgres embarqué (PGlite). Les schémas auth / storage / realtime
+ * de Supabase sont simulés : à rejouer aussi sur le vrai projet avant production.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const stubs = `
+create role anon; create role authenticated;
+create schema auth; create schema storage; create schema realtime;
+create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
+create function auth.uid() returns uuid language sql stable as
+  $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+create table storage.buckets (id text primary key, name text, public boolean,
+  file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id serial, bucket_id text, name text);
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as
+  $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+create table realtime.messages (id serial, topic text);
+alter table realtime.messages enable row level security;
+create function realtime.topic() returns text language sql stable as
+  $$ select current_setting('test.topic', true) $$;
+create publication supabase_realtime;
+grant usage on schema public, auth, storage, realtime to anon, authenticated;
+grant all on storage.objects, realtime.messages to authenticated;
+grant usage on all sequences in schema storage, realtime to authenticated;
+-- Reproduit les droits par défaut de Supabase.
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant execute on functions to anon, authenticated;
+`;
+
+const A = "00000000-0000-4000-8000-00000000000a";
+const B = "00000000-0000-4000-8000-00000000000b";
+const C = "00000000-0000-4000-8000-00000000000c";
+let db: PGlite;
+let conv: string;
+
+async function as<T = Record<string, unknown>>(user: string, sql: string, params: unknown[] = []) {
+  await db.exec(`set role authenticated; set test.uid = '${user}';`);
+  try {
+    return (await db.query<T>(sql, params)).rows;
+  } finally {
+    await db.exec("reset role; reset test.uid;");
+  }
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(stubs);
+  const dir = new URL("../supabase/migrations/", import.meta.url);
+  for (const file of readdirSync(dir).sort()) {
+    await db.exec(readFileSync(new URL(file, dir), "utf8"));
+  }
+  for (const [id, name] of [[A, "alice"], [B, "bob"], [C, "carol"]]) {
+    await db.query("insert into auth.users values ($1, $2)", [id, { username: name }]);
+  }
+}, 60_000);
+
+afterAll(() => db.close());
+
+describe("contacts", () => {
+  it("interdit une conversation sans contact accepté", async () => {
+    await expect(as(A, "select get_or_create_direct_conversation($1)", [B])).rejects.toThrow("not_allowed");
+  });
+
+  it("seul le destinataire accepte la demande", async () => {
+    await as(A, "insert into friend_requests (receiver_id) values ($1)", [B]);
+    expect(await as(C, "select * from friend_requests")).toHaveLength(0);
+    const [{ id }] = await as<{ id: string }>(B, "select id from friend_requests");
+    await expect(as(A, "select accept_friend_request($1)", [id])).rejects.toThrow("request_not_found");
+    await as(B, "select accept_friend_request($1)", [id]);
+    expect(await as(A, "select * from friendships")).toHaveLength(1);
+  });
+
+  it("interdit de créer une amitié directement", async () => {
+    await expect(as(C, "insert into friendships values ($1, $2)", [A, C])).rejects.toThrow("permission denied");
+  });
+});
+
+describe("messagerie", () => {
+  it("les membres échangent des messages", async () => {
+    const [row] = await as<{ id: string }>(A, "select get_or_create_direct_conversation($1) as id", [B]);
+    conv = row.id;
+    await as(A, "insert into messages (conversation_id, content) values ($1, 'salut')", [conv]);
+    expect(await as(B, "select * from messages")).toHaveLength(1);
+    const [summary] = await as<{ unread: number }>(B, "select * from list_conversations()");
+    expect(Number(summary.unread)).toBe(1);
+  });
+
+  it("un non-membre ne lit et n'écrit rien", async () => {
+    expect(await as(C, "select * from messages")).toHaveLength(0);
+    expect(await as(C, "select * from conversations")).toHaveLength(0);
+    await expect(
+      as(C, "insert into messages (conversation_id, content) values ($1, 'intrus')", [conv]),
+    ).rejects.toThrow("row-level security");
+  });
+
+  it("on ne peut ni usurper l'expéditeur ni modifier le message d'autrui", async () => {
+    await expect(
+      as(B, "insert into messages (conversation_id, sender_id, content) values ($1, $2, 'x')", [conv, A]),
+    ).rejects.toThrow("permission denied");
+    await as(B, "update messages set content = 'piraté'");
+    expect((await as(A, "select content from messages"))[0].content).toBe("salut");
+  });
+
+  it("la suppression efface le contenu", async () => {
+    await as(A, "update messages set deleted_at = now()");
+    expect((await as(B, "select content from messages"))[0].content).toBe("");
+  });
+
+  it("l'horodatage privé de lecture reste inaccessible", async () => {
+    await expect(as(B, "select last_read_at from conversation_members")).rejects.toThrow("permission denied");
+  });
+
+  it("sans accusé de lecture, « vu » n'est pas publié", async () => {
+    await as(B, "update profiles set read_receipts = false where id = $1", [B]);
+    await as(B, "select mark_conversation_read($1)", [conv]);
+    const [row] = await as(A, "select shared_read_at from conversation_members where user_id = $1", [B]);
+    expect(row.shared_read_at).toBeNull();
+  });
+});
+
+describe("profils, notifications, fichiers, canaux", () => {
+  it("on ne modifie que son profil", async () => {
+    await as(C, "update profiles set bio = 'pirate' where id = $1", [A]);
+    expect((await as(A, "select bio from profiles where id = $1", [A]))[0].bio).toBe("");
+  });
+
+  it("les notifications sont privées", async () => {
+    expect(await as(C, "select * from notifications")).toHaveLength(0);
+    await expect(
+      as(C, "insert into notifications (user_id, actor_id, type) values ($1, $2, 'message')", [A, C]),
+    ).rejects.toThrow("permission denied");
+  });
+
+  it("pièces jointes réservées aux membres", async () => {
+    const insert = "insert into storage.objects (bucket_id, name) values ('message-attachments', $1)";
+    await as(A, insert, [`${conv}/${A}/photo.png`]);
+    await expect(as(C, insert, [`${conv}/${C}/x.png`])).rejects.toThrow("row-level security");
+    expect(await as(C, "select * from storage.objects")).toHaveLength(0);
+    expect(await as(B, "select * from storage.objects")).toHaveLength(1);
+  });
+
+  it("canaux temps réel réservés aux personnes concernées", async () => {
+    const allowed = async (user: string, topic: string, writing = false) =>
+      (await as<{ ok: boolean }>(user, "select can_use_topic($1, $2) as ok", [topic, writing]))[0].ok;
+    expect(await allowed(B, `conversation:${conv}`, true)).toBe(true);
+    expect(await allowed(C, `conversation:${conv}`)).toBe(false);
+    expect(await allowed(B, `presence:${A}`)).toBe(true);
+    expect(await allowed(B, `presence:${A}`, true)).toBe(false);
+    expect(await allowed(C, `presence:${A}`)).toBe(false);
+  });
+
+  it("un visiteur anonyme n'a aucun accès", async () => {
+    await db.exec("set role anon");
+    await expect(db.query("select * from profiles")).rejects.toThrow("permission denied");
+    await expect(db.query("select * from list_conversations()")).rejects.toThrow("permission denied");
+    await db.exec("reset role");
+  });
+});
+
+describe("blocage et suppression", () => {
+  it("le blocage coupe tous les accès", async () => {
+    await as(B, "insert into user_blocks (blocked_id) values ($1)", [A]);
+    await expect(
+      as(A, "insert into messages (conversation_id, content) values ($1, 'encore')", [conv]),
+    ).rejects.toThrow("row-level security");
+    await expect(as(A, "insert into friend_requests (receiver_id) values ($1)", [B])).rejects.toThrow(
+      "row-level security",
+    );
+    expect(await as(A, "select * from profiles where id = $1", [B])).toHaveLength(0);
+    expect(await as(A, "select * from list_conversations()")).toHaveLength(0);
+    expect(await as(B, "select * from profiles where id = $1", [A])).toHaveLength(1);
+  });
+
+  it("supprimer un compte supprime ses conversations privées", async () => {
+    await db.query("delete from auth.users where id = $1", [A]);
+    expect((await db.query("select * from conversations")).rows).toHaveLength(0);
+    expect((await db.query("select * from messages")).rows).toHaveLength(0);
+  });
+});

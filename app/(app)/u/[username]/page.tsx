@@ -1,0 +1,43 @@
+import { notFound, redirect } from "next/navigation";
+import { RelationActions } from "@/components/contacts/relation-actions";
+import { RelationButton } from "@/components/contacts/relation-button";
+import { ReportForm } from "@/components/profile/report-form";
+import { Card } from "@/components/ui";
+import { Avatar } from "@/components/ui/avatar";
+import { getRelations } from "@/lib/relations";
+import { requireUser } from "@/lib/supabase/server";
+import { username } from "@/lib/validations";
+import type { Profile } from "@/types/database";
+
+export default async function PublicProfilePage({ params }: { params: Promise<{ username: string }> }) {
+  const parsed = username.safeParse((await params).username);
+  if (!parsed.success) notFound();
+  const { supabase, user } = await requireUser();
+  const { data } = await supabase.from("profiles").select("*").eq("username", parsed.data).maybeSingle();
+  if (!data) notFound();
+  const person = data as Profile;
+  if (person.id === user.id) redirect("/profile");
+  const relations = await getRelations();
+  const blocked = relations.blockedIds.includes(person.id);
+
+  return (
+    <Card className="space-y-4 text-center">
+      <Avatar name={person.display_name} path={person.avatar_path} size={96} />
+      <div>
+        <h1 className="text-xl font-bold">{person.display_name}</h1>
+        <p className="text-fg-soft">@{person.username}</p>
+      </div>
+      {person.bio && <p className="whitespace-pre-wrap">{person.bio}</p>}
+      <div className="flex flex-wrap justify-center gap-2">
+        <RelationActions id={person.id} relations={relations} />
+        {relations.friendIds.includes(person.id) && (
+          <RelationButton kind="remove" target={person.id} variant="secondary" confirmText="Retirer ce contact ?">Retirer</RelationButton>
+        )}
+        {!blocked && (
+          <RelationButton kind="block" target={person.id} variant="danger" confirmText="Bloquer cette personne ?">Bloquer</RelationButton>
+        )}
+      </div>
+      <ReportForm target={person.id} />
+    </Card>
+  );
+}

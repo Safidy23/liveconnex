@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Thème LIVE CONNEX : rouge-orangé. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #fff9f6;
+  --surface: #ffffff;
+  --muted: #fdeee8;
+  --line: #f1dcd3;
+  --fg: #221714;
+  --fg-soft: #76615a;
+  --brand: #cf3a0e;
+  --brand-strong: #a92d08;
+  --on-brand: #ffffff;
+  --accent: #ff8a1f;
+  --danger: #b4131f;
+}
+.dark {
+  --bg: #140e0c;
+  --surface: #1f1613;
+  --muted: #2c1e19;
+  --line: #3d2b24;
+  --fg: #fbefea;
+  --fg-soft: #bfa79e;
+  --brand: #ff6b3d;
+  --brand-strong: #ff855f;
+  --on-brand: #220b03;
+  --accent: #ffa23f;
+  --danger: #ff6b73;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+}
+
+body { background: var(--bg); color: var(--fg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+html { -webkit-tap-highlight-color: transparent; }
+button, a, summary { touch-action: manipulation; }
