@@ -74,7 +74,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         {tabs.map((x) => {
           const active = !searching && x.id === tab;
           return (
-            <Link key={x.id} href={`/contacts?tab=${x.id}`} aria-current={active ? "page" : undefined} className={cn("flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold", active ? "bg-brand text-on-brand" : "border border-line bg-surface")}>
+            <Link key={x.id} href={`/contacts?tab=${x.id}`} aria-current={active ? "page" : undefined} className={cn("flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold", active ? "bg-brand text-on-brand" : "border border-line bg-surface")}>
               {x.label}
               {x.count > 0 && <span className={cn("rounded-full px-1.5 text-xs", active ? "bg-on-brand/20" : x.id === "requests" ? "bg-danger text-white" : "bg-muted text-fg-soft")}>{x.count}</span>}
             </Link>
