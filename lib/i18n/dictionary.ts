@@ -130,6 +130,7 @@ export const dictionary: Record<string, [string, string]> = {
   "Demandes": ["Requests", "Fangatahana"],
   "Suggestions": ["Suggestions", "Soso-kevitra"],
   "Amis": ["Friends", "Namana"],
+  "Photo du groupe": ["Group photo", "Sarin'ny vondrona"],
   "Pseudos": ["Nicknames", "Anarana fiantso"],
   "Visibles par toutes les personnes de cette discussion.": ["Visible to everyone in this chat.", "Hitan'ny rehetra ao amin'ity resaka ity."],
   "Ajouter un pseudo": ["Add a nickname", "Ampio anarana fiantso"],

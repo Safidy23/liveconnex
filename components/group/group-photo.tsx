@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { useT } from "@/lib/i18n/client";
-import { newId } from "@/lib/id";
-import { squareImage } from "@/lib/image";
+import { uploadGroupPhoto } from "@/lib/group-photo";
 import { createClient } from "@/lib/supabase/client";
-import { AVATAR_TYPES, checkFile, MAX_AVATAR } from "@/lib/validations";
+import { AVATAR_TYPES, checkFile } from "@/lib/validations";
 
 export function GroupPhoto({ id, name, path, editable }: { id: string; name: string; path: string | null; editable: boolean }) {
   const t = useT();
@@ -23,18 +22,8 @@ export function GroupPhoto({ id, name, path, editable }: { id: string; name: str
     if (problem) return setError(t(problem));
     setBusy(true);
     try {
-      const image = await squareImage(file);
-      if (image.size > MAX_AVATAR) throw new Error("size");
-      const supabase = createClient();
-      const next = `${id}/${newId()}.${image.type.split("/")[1]}`;
-      const uploaded = await supabase.storage.from("avatars").upload(next, image, { contentType: image.type });
-      if (uploaded.error) throw uploaded.error;
-      const { error } = await supabase.rpc("set_group_photo", { conversation: id, path: next });
-      if (error) {
-        await supabase.storage.from("avatars").remove([next]);
-        throw error;
-      }
-      if (path) await supabase.storage.from("avatars").remove([path]);
+      await uploadGroupPhoto(id, file);
+      if (path) await createClient().storage.from("avatars").remove([path]);
       router.refresh();
     } catch {
       setError(t("Envoi de la photo impossible. Réessayez."));
