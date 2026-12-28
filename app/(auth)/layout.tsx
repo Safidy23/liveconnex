@@ -8,7 +8,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   const t = await getT();
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
-      <div className="space-y-3 text-center"><div><Logo /></div><LanguageSwitcher /></div>
+      <div className="space-y-3 text-center"><div><Logo large /></div><LanguageSwitcher /></div>
       {!isConfigured && <Notice>{t("Supabase n’est pas encore configuré : renseignez les variables de .env.example.")}</Notice>}
       <Card className="space-y-4 p-6">{children}</Card>
     </main>
