@@ -161,6 +161,38 @@ describe("profils, notifications, fichiers, canaux", () => {
   });
 });
 
+describe("publications", () => {
+  let post: string;
+
+  it("« contacts » : visible par les contacts seulement", async () => {
+    await as(A, "insert into posts (content) values ('entre nous')");
+    [{ id: post }] = await as<{ id: string }>(B, "select id from posts");
+    expect(await as(C, "select * from posts")).toHaveLength(0);
+    await expect(as(C, "insert into post_comments (post_id, content) values ($1, 'x')", [post])).rejects.toThrow("row-level security");
+    await expect(as(C, "insert into post_reactions (post_id, emoji) values ($1, '👍')", [post])).rejects.toThrow("row-level security");
+  });
+
+  it("réactions et commentaires, sans usurpation ni modification d'autrui", async () => {
+    await as(B, "insert into post_reactions (post_id, emoji) values ($1, '❤️')", [post]);
+    await as(B, "insert into post_comments (post_id, content) values ($1, 'bravo')", [post]);
+    await expect(as(B, "insert into posts (author_id, content) values ($1, 'faux')", [A])).rejects.toThrow("permission denied");
+    await as(B, "delete from posts");
+    await as(B, "update posts set content = 'piraté'");
+    expect((await as(A, "select content from posts"))[0].content).toBe("entre nous");
+  });
+
+  it("une publication publique est visible, et ses images suivent la visibilité", async () => {
+    await as(A, "insert into posts (content, image_path, visibility) values ('à tous', $1, 'public')", [A + "/a.webp"]);
+    await as(A, "insert into posts (image_path) values ($1)", [A + "/prive.webp"]);
+    for (const file of ["a.webp", "prive.webp"]) {
+      await as(A, "insert into storage.objects (bucket_id, name) values ('post-media', $1)", [A + "/" + file]);
+    }
+    expect(await as(C, "select * from posts")).toHaveLength(1);
+    expect(await as(C, "select * from storage.objects where bucket_id = 'post-media'")).toHaveLength(1);
+    await expect(as(C, "insert into posts (content, image_path) values ('x', $1)", [A + "/a.webp"])).rejects.toThrow("posts_image_path");
+  });
+});
+
 describe("blocage et suppression", () => {
   it("le blocage coupe tous les accès", async () => {
     await as(B, "insert into user_blocks (blocked_id) values ($1)", [A]);
@@ -173,6 +205,8 @@ describe("blocage et suppression", () => {
     expect(await as(A, "select * from profiles where id = $1", [B])).toHaveLength(0);
     expect(await as(A, "select * from list_conversations()")).toHaveLength(0);
     expect(await as(B, "select * from profiles where id = $1", [A])).toHaveLength(1);
+    expect(await as(A, "select * from posts where author_id = $1", [B])).toHaveLength(0);
+    expect(await as(B, "select * from posts")).toHaveLength(0);
   });
 
   it("supprimer un compte supprime ses conversations privées", async () => {

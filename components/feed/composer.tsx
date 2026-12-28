@@ -1,0 +1,94 @@
+"use client";
+
+import { Globe, ImagePlus, Users, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Button, Card, Notice } from "@/components/ui";
+import { Avatar } from "@/components/ui/avatar";
+import { newId } from "@/lib/id";
+import { fitImage } from "@/lib/image";
+import { createClient } from "@/lib/supabase/client";
+import { AVATAR_TYPES, checkFile } from "@/lib/validations";
+import type { ProfileSummary } from "@/types/database";
+
+export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished: () => void }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [visibility, setVisibility] = useState<"friends" | "public">("friends");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function clearPhoto() {
+    if (photo) URL.revokeObjectURL(photo.url);
+    setPhoto(null);
+  }
+
+  async function pick(file: File) {
+    setError("");
+    const problem = await checkFile(file, AVATAR_TYPES, 15 * 1024 * 1024);
+    if (problem) return setError(problem);
+    try {
+      const blob = await fitImage(file);
+      clearPhoto();
+      setPhoto({ blob, url: URL.createObjectURL(blob) });
+    } catch {
+      setError("Photo illisible.");
+    }
+  }
+
+  async function publish(event: React.FormEvent) {
+    event.preventDefault();
+    const content = text.trim();
+    if (!content && !photo) return;
+    setBusy(true);
+    setError("");
+    const supabase = createClient();
+    let path: string | null = null;
+    if (photo) {
+      path = `${me.id}/${newId()}.${photo.blob.type.split("/")[1]}`;
+      const upload = await supabase.storage.from("post-media").upload(path, photo.blob, { contentType: photo.blob.type });
+      if (upload.error) {
+        setBusy(false);
+        return setError("Envoi de la photo impossible.");
+      }
+    }
+    const { error } = await supabase.from("posts").insert({ content, image_path: path, visibility });
+    setBusy(false);
+    if (error) {
+      if (path) await supabase.storage.from("post-media").remove([path]);
+      return setError(error.message.includes("rate_limited") ? "Trop de publications. Réessayez plus tard." : "Publication impossible.");
+    }
+    setText("");
+    clearPhoto();
+    onPublished();
+  }
+
+  return (
+    <Card>
+      <form onSubmit={publish} className="space-y-3">
+        <div className="flex gap-3">
+          <Avatar name={me.display_name} path={me.avatar_path} size={44} />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={2} aria-label="Nouvelle publication" placeholder="Quoi de neuf ?" className="w-full resize-none rounded-2xl bg-muted px-4 py-2.5 text-base" />
+        </div>
+        {photo && (
+          <div className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.url} alt="Aperçu" className="max-h-80 w-full rounded-2xl object-cover" />
+            <button type="button" aria-label="Retirer la photo" onClick={clearPhoto} className="absolute top-2 right-2 grid size-10 place-items-center rounded-full bg-black/60 text-white">
+              <X size={18} aria-hidden />
+            </button>
+          </div>
+        )}
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={picker} type="file" hidden accept={AVATAR_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
+          <Button variant="ghost" onClick={() => picker.current?.click()}><ImagePlus size={20} className="text-brand" aria-hidden /> Photo</Button>
+          <Button variant="ghost" aria-label="Changer la visibilité" onClick={() => setVisibility((v) => (v === "friends" ? "public" : "friends"))}>
+            {visibility === "friends" ? <><Users size={18} aria-hidden /> Contacts</> : <><Globe size={18} aria-hidden /> Tous les membres</>}
+          </Button>
+          <Button type="submit" className="ml-auto" disabled={busy || (!text.trim() && !photo)}>{busy ? "Envoi…" : "Publier"}</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}

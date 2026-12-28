@@ -2,6 +2,8 @@ import { FolderOpen, MessageSquarePlus, Search, UserRoundSearch, UsersRound } fr
 import Link from "next/link";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { ContactStrip } from "@/components/contacts/contact-strip";
+import { InviteCard } from "@/components/feed/invite-card";
+import { PostFeed } from "@/components/feed/post-feed";
 import { PersonRow } from "@/components/contacts/person-row";
 import { RelationActions } from "@/components/contacts/relation-actions";
 import { Card } from "@/components/ui";
@@ -93,8 +95,11 @@ export default async function HomePage() {
 
       <section className="space-y-2">
         <Title href="/messages" link="Tout voir">Conversations récentes</Title>
-        <ConversationList items={conversations.slice(0, 6)} />
+        <ConversationList items={conversations.slice(0, 3)} />
       </section>
+
+      <InviteCard username={profile.username} />
+      <PostFeed me={{ id: profile.id, username: profile.username, display_name: profile.display_name, avatar_path: profile.avatar_path }} />
     </>
   );
 }

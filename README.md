@@ -18,7 +18,10 @@ fichiers partagés, installation sur Android. Favoris et Corbeille sont annoncé
 validations, fusion des messages, pages publiques et redirections (desktop et mobile).
 **Pas encore testé :** e-mails, envoi de fichiers, blocage, suppression de compte, vrai téléphone Android.
 
-**Reste à faire :** groupes, publications et commentaires, réactions, administration et modération
+**Fil d'actualité :** publications (texte, photo), réactions, commentaires — nécessite
+`supabase/migrations/20261228000004_posts.sql`.
+
+**Reste à faire :** groupes, vidéos et modification dans les publications, administration et modération
 (les signalements se consultent dans la table `reports`), notifications push, appels audio/vidéo.
 
 ## Mise en route
