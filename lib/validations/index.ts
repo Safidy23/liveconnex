@@ -15,6 +15,11 @@ export const forgotSchema = z.object({ email });
 export const resetSchema = z
   .object({ password, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { message: "Les mots de passe diffèrent", path: ["confirm"] });
+const current = z.string().min(1, "Obligatoire").max(72);
+export const changePasswordSchema = z
+  .object({ current, password, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { message: "Les mots de passe diffèrent", path: ["confirm"] });
+export const changeEmailSchema = z.object({ email, current });
 export const profileSchema = z.object({
   username,
   display_name: displayName,
