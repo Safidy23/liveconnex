@@ -15,7 +15,7 @@ import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = async () => ({ title: (await getT())("Contacts") });
 
-const GRID = "grid grid-cols-2 gap-2 sm:grid-cols-3";
+const LIST = "space-y-4";
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const t = await getT();
@@ -27,7 +27,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const { friendIds, incoming, outgoing, blockedIds } = relations;
 
   const tabs = [
-    { id: "friends", label: t("Mes contacts"), count: friendIds.length },
+    { id: "friends", label: t("Amis"), count: friendIds.length },
     { id: "requests", label: t("Demandes"), count: incoming.length },
     { id: "suggestions", label: t("Suggestions"), count: 0 },
     ...(blockedIds.length ? [{ id: "blocked", label: t("Bloqués"), count: blockedIds.length }] : []),
@@ -86,7 +86,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         results.length ? (
           <ul className="space-y-2">
             {results.map((p) => (
-              <PersonRow key={p.id} person={p} note={note(mutual.get(p.id))}>
+              <PersonRow flat key={p.id} person={p} note={note(mutual.get(p.id))}>
                 <RelationActions id={p.id} relations={relations} />
               </PersonRow>
             ))}
@@ -105,7 +105,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           {incoming.length ? (
             <section className="space-y-2">
               <h2 className="font-bold">{t("Demandes reçues")} <span className="text-fg-soft">({incoming.length})</span></h2>
-              <ul className={GRID}>
+              <ul className={LIST}>
                 {people(incoming.map((r) => r.sender_id)).map((p) => (
                   <PersonCard key={p.id} person={p} note={note(mutual.get(p.id))}>
                     <RelationActions id={p.id} relations={relations} block />
@@ -119,7 +119,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           {outgoing.length > 0 && (
             <section className="space-y-2">
               <h2 className="font-bold">{t("Demandes envoyées")} <span className="text-fg-soft">({outgoing.length})</span></h2>
-              <ul className={GRID}>
+              <ul className={LIST}>
                 {people(outgoing.map((r) => r.receiver_id)).map((p) => (
                   <PersonCard key={p.id} person={p} note={note(mutual.get(p.id))}>
                     <RelationActions id={p.id} relations={relations} block />
@@ -134,7 +134,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           {suggestions.length ? (
             <section className="space-y-2">
               <h2 className="font-bold">{t("Personnes que vous pourriez connaître")}</h2>
-              <ul className={GRID}>
+              <ul className={LIST}>
                 {suggestions.map((p) => <SuggestionCard key={p.id} person={p} note={note(p.mutual)} />)}
               </ul>
             </section>
@@ -146,7 +146,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       ) : (
         <ul className="space-y-2">
           {people(blockedIds).map((p) => (
-            <PersonRow key={p.id} person={p}>
+            <PersonRow flat key={p.id} person={p}>
               <RelationActions id={p.id} relations={relations} />
             </PersonRow>
           ))}

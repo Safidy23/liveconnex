@@ -24,7 +24,7 @@ export function FriendList({ friends }: { friends: (ProfileSummary & { note?: st
       )}
       <ul className="space-y-2">
         {shown.map((person) => (
-          <PersonRow key={person.id} person={person} note={person.note} presence>
+          <PersonRow flat key={person.id} person={person} note={person.note} presence>
             <RelationButton kind="message" target={person.id}>{t("Message")}</RelationButton>
             <details name="friend-menu" className="relative">
               <summary aria-label={t("Plus d’actions")} className="grid size-11 cursor-pointer list-none place-items-center rounded-full hover:bg-muted [&::-webkit-details-marker]:hidden">

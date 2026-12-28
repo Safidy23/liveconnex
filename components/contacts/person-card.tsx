@@ -2,18 +2,20 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import type { ProfileSummary } from "@/types/database";
 
-/** Carte de la grille « demandes » et « suggestions ». */
+/** Ligne des demandes et suggestions : photo à gauche, nom et boutons à droite. */
 export function PersonCard({ person, note, children }: { person: ProfileSummary; note?: string; children: React.ReactNode }) {
   return (
-    <li className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-3 text-center">
-      <Link href={`/u/${person.username}`} className="flex w-full min-w-0 flex-col items-center gap-2">
-        <Avatar name={person.display_name} path={person.avatar_path} size={80} />
-        <span className="w-full min-w-0">
+    <li className="flex items-center gap-3">
+      <Link href={`/u/${person.username}`} tabIndex={-1} aria-hidden className="shrink-0">
+        <Avatar name={person.display_name} path={person.avatar_path} size={84} />
+      </Link>
+      <div className="min-w-0 flex-1 space-y-2">
+        <Link href={`/u/${person.username}`} className="block">
           <span className="block truncate font-semibold">{person.display_name}</span>
           <span className="block truncate text-sm text-fg-soft">{note || `@${person.username}`}</span>
-        </span>
-      </Link>
-      <div className="mt-auto flex w-full flex-col gap-2">{children}</div>
+        </Link>
+        <div className="flex gap-2 *:flex-1">{children}</div>
+      </div>
     </li>
   );
 }

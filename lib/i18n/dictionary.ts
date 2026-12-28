@@ -129,6 +129,7 @@ export const dictionary: Record<string, [string, string]> = {
   "Mes contacts": ["My contacts", "Ny namako"],
   "Demandes": ["Requests", "Fangatahana"],
   "Suggestions": ["Suggestions", "Soso-kevitra"],
+  "Amis": ["Friends", "Namana"],
   "Masquer": ["Hide", "Afeno"],
   "Filtrer mes contacts": ["Filter my contacts", "Sivanina ny namako"],
   "Plus d’actions": ["More actions", "Safidy hafa"],
