@@ -8,8 +8,10 @@ import { fitImage } from "@/lib/image";
 import { createClient } from "@/lib/supabase/client";
 import { AVATAR_TYPES, checkFile } from "@/lib/validations";
 import { BACKGROUNDS } from "./types";
+import { useT } from "@/lib/i18n/client";
 
 export function StoryComposer({ userId, onClose, onPublished }: { userId: string; onClose: () => void; onPublished: () => void }) {
+  const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -28,12 +30,12 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
   async function pick(file: File) {
     setError("");
     const problem = await checkFile(file, AVATAR_TYPES, 15 * 1024 * 1024);
-    if (problem) return setError(problem);
+    if (problem) return setError(t(problem));
     try {
       const blob = await fitImage(file, 1280);
       setPhoto({ blob, url: URL.createObjectURL(blob) });
     } catch {
-      setError("Photo illisible.");
+      setError(t("Photo illisible."));
     }
   }
 
@@ -47,50 +49,50 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
       const upload = await supabase.storage.from("story-media").upload(path, photo.blob, { contentType: photo.blob.type });
       if (upload.error) {
         setBusy(false);
-        return setError("Envoi de la photo impossible.");
+        return setError(t("Envoi de la photo impossible."));
       }
     }
     const { error } = await supabase.from("stories").insert({ content: text.trim(), image_path: path, background });
     setBusy(false);
     if (error) {
       if (path) await supabase.storage.from("story-media").remove([path]);
-      return setError(error.message.includes("rate_limited") ? "Limite de 30 stories par jour atteinte." : "Publication impossible.");
+      return setError(error.message.includes("rate_limited") ? t("Limite de 30 stories par jour atteinte.") : t("Publication impossible."));
     }
     onPublished();
     onClose();
   }
 
   return (
-    <dialog ref={dialog} aria-label="Nouvelle story" onClose={onClose} className="m-auto h-dvh max-h-dvh w-full max-w-md bg-surface p-0 text-fg backdrop:bg-black/80 sm:h-[92dvh] sm:rounded-3xl">
+    <dialog ref={dialog} aria-label={t("Nouvelle story")} onClose={onClose} className="m-auto h-dvh max-h-dvh w-full max-w-md bg-surface p-0 text-fg backdrop:bg-black/80 sm:h-[92dvh] sm:rounded-3xl">
       <div className="flex h-full flex-col gap-3 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-bold">Nouvelle story</h2>
-          <button type="button" aria-label="Fermer" onClick={onClose} className="grid size-11 place-items-center rounded-full hover:bg-muted"><X aria-hidden /></button>
+          <h2 className="font-bold">{t("Nouvelle story")}</h2>
+          <button type="button" aria-label={t("Fermer")} onClick={onClose} className="grid size-11 place-items-center rounded-full hover:bg-muted"><X aria-hidden /></button>
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl" style={{ background: photo ? "#000" : BACKGROUNDS[background] }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {photo && <img src={photo.url} alt="Aperçu" className="size-full object-contain" />}
-          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={200} rows={3} aria-label="Texte de la story"
-            placeholder={photo ? "Ajouter une légende" : "Écrivez quelque chose"}
+          {photo && <img src={photo.url} alt={t("Aperçu")} className="size-full object-contain" />}
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={200} rows={3} aria-label={t("Texte de la story")}
+            placeholder={photo ? t("Ajouter une légende") : t("Écrivez quelque chose")}
             className={cn("w-full resize-none bg-transparent px-6 text-center font-bold text-white outline-none placeholder:text-white/70", photo ? "absolute bottom-0 bg-black/50 py-3 text-base" : "text-2xl")} />
         </div>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex items-center gap-2">
           <input ref={picker} type="file" hidden accept={AVATAR_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
-          <Button variant="secondary" onClick={() => picker.current?.click()}><ImagePlus size={18} aria-hidden /> Photo</Button>
+          <Button variant="secondary" onClick={() => picker.current?.click()}><ImagePlus size={18} aria-hidden />{" "}{t("Photo")}</Button>
           {photo ? (
-            <Button variant="ghost" onClick={() => setPhoto(null)}>Retirer</Button>
+            <Button variant="ghost" onClick={() => setPhoto(null)}>{t("Retirer")}</Button>
           ) : (
-            <div className="flex gap-1" role="group" aria-label="Couleur du fond">
+            <div className="flex gap-1" role="group" aria-label={t("Couleur du fond")}>
               {BACKGROUNDS.map((value, index) => (
-                <button key={value} type="button" aria-label={`Couleur ${index + 1}`} aria-pressed={background === index} onClick={() => setBackground(index)}
+                <button key={value} type="button" aria-label={t("Couleur {n}", { n: index + 1 })} aria-pressed={background === index} onClick={() => setBackground(index)}
                   className={cn("size-8 rounded-full border-2", background === index ? "border-fg" : "border-transparent")} style={{ background: value }} />
               ))}
             </div>
           )}
-          <Button className="ml-auto" disabled={busy || (!text.trim() && !photo)} onClick={() => void publish()}>{busy ? "Envoi…" : "Partager"}</Button>
+          <Button className="ml-auto" disabled={busy || (!text.trim() && !photo)} onClick={() => void publish()}>{busy ? t("Envoi…") : t("Partager")}</Button>
         </div>
-        <p className="text-center text-xs text-fg-soft">Visible par vos contacts pendant 24 heures.</p>
+        <p className="text-center text-xs text-fg-soft">{t("Visible par vos contacts pendant 24 heures.")}</p>
       </div>
     </dialog>
   );

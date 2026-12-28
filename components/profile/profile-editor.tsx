@@ -13,11 +13,13 @@ import { createClient } from "@/lib/supabase/client";
 import { AVATAR_TYPES, checkFile, MAX_AVATAR, username as usernameSchema } from "@/lib/validations";
 import type { FormState } from "@/types/forms";
 import type { Profile } from "@/types/database";
+import { useT } from "@/lib/i18n/client";
 
 const MAX_SOURCE = 15 * 1024 * 1024;
 type Stats = { contacts: number; files: number };
 
 export function ProfileEditor({ profile, stats, since }: { profile: Profile; stats: Stats; since: string }) {
+  const t = useT();
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile.display_name);
@@ -75,7 +77,7 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
   async function changePhoto(file: File) {
     setPhotoError("");
     const problem = await checkFile(file, AVATAR_TYPES, MAX_SOURCE);
-    if (problem) return setPhotoError(problem);
+    if (problem) return setPhotoError(t(problem));
     setBusy(true);
     let url: string | null = null;
     try {
@@ -94,19 +96,19 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
     } catch {
       setPreview(null);
       if (url) URL.revokeObjectURL(url);
-      setPhotoError("Envoi de la photo impossible. Réessayez.");
+      setPhotoError(t("Envoi de la photo impossible. Réessayez."));
     } finally {
       setBusy(false);
     }
   }
 
   async function removePhoto() {
-    if (!profile.avatar_path || !window.confirm("Supprimer votre photo de profil ?")) return;
+    if (!profile.avatar_path || !window.confirm(t("Supprimer votre photo de profil ?"))) return;
     setBusy(true);
     setPhotoError("");
     const supabase = createClient();
     const { error } = await supabase.from("profiles").update({ avatar_path: null }).eq("id", profile.id);
-    if (error) setPhotoError("Suppression impossible.");
+    if (error) setPhotoError(t("Suppression impossible."));
     else {
       await supabase.storage.from("avatars").remove([profile.avatar_path]);
       setPreview(null);
@@ -120,15 +122,15 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
     try {
       if (navigator.share) return await navigator.share({ title: profile.display_name, url });
       await navigator.clipboard.writeText(url);
-      setCopied("Lien du profil copié.");
+      setCopied(t("Lien du profil copié."));
     } catch (error) {
       if ((error as Error).name !== "AbortError") setCopied(url);
     }
   }
 
   const tiles = [
-    { label: "Contacts", value: stats.contacts, href: "/contacts" },
-    { label: "Fichiers envoyés", value: stats.files, href: "/library" },
+    { label: t("Contacts"), value: stats.contacts, href: "/contacts" },
+    { label: t("Fichiers envoyés"), value: stats.files, href: "/library" },
   ];
 
   return (
@@ -148,10 +150,10 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
             {busy && (
               <span role="status" className="absolute inset-1 grid place-items-center rounded-full bg-black/50 text-white">
                 <Loader2 className="animate-spin" aria-hidden />
-                <span className="sr-only">Envoi en cours</span>
+                <span className="sr-only">{t("Envoi en cours")}</span>
               </span>
             )}
-            <button type="button" disabled={busy} aria-label="Changer la photo" onClick={() => picker.current?.click()} className="absolute right-0 bottom-0 grid size-11 place-items-center rounded-full border-4 border-surface bg-brand text-on-brand active:scale-95">
+            <button type="button" disabled={busy} aria-label={t("Changer la photo")} onClick={() => picker.current?.click()} className="absolute right-0 bottom-0 grid size-11 place-items-center rounded-full border-4 border-surface bg-brand text-on-brand active:scale-95">
               <Camera size={18} aria-hidden />
             </button>
             <input ref={picker} type="file" hidden accept={AVATAR_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void changePhoto(f); e.target.value = ""; }} />
@@ -159,21 +161,21 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
           <h2 className="mt-2 truncate text-xl font-bold">{name.trim() || profile.display_name}</h2>
           <p className="text-fg-soft">@{handle || profile.username}</p>
           {bio.trim() && <p className="mx-auto mt-2 max-w-md break-words whitespace-pre-wrap">{bio.trim()}</p>}
-          <p className="mt-2 text-xs text-fg-soft">Membre depuis {since}</p>
+          <p className="mt-2 text-xs text-fg-soft">{t("Membre depuis")}{" "}{since}</p>
           {photoError && <div className="mt-3"><Notice kind="error">{photoError}</Notice></div>}
           <div className="mt-3 flex flex-wrap justify-center gap-2">
-            <Button variant="secondary" onClick={() => void share()}><Share2 size={18} aria-hidden /> Partager</Button>
+            <Button variant="secondary" onClick={() => void share()}><Share2 size={18} aria-hidden />{" "}{t("Partager")}</Button>
             {profile.avatar_path && (
-              <Button variant="ghost" disabled={busy} onClick={() => void removePhoto()}><Trash2 size={18} aria-hidden /> Retirer la photo</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => void removePhoto()}><Trash2 size={18} aria-hidden />{" "}{t("Retirer la photo")}</Button>
             )}
           </div>
           {copied && <p role="status" className="mt-2 text-sm break-all">{copied}</p>}
           <ul className="mt-4 grid grid-cols-2 divide-x divide-line border-t border-line pt-3">
-            {tiles.map((t) => (
-              <li key={t.label}>
-                <Link href={t.href} className="block rounded-xl py-1 hover:bg-muted">
-                  <span className="block text-xl font-bold">{t.value}</span>
-                  <span className="text-sm text-fg-soft">{t.label}</span>
+            {tiles.map((tile) => (
+              <li key={tile.label}>
+                <Link href={tile.href} className="block rounded-xl py-1 hover:bg-muted">
+                  <span className="block text-xl font-bold">{tile.value}</span>
+                  <span className="text-sm text-fg-soft">{tile.label}</span>
                 </Link>
               </li>
             ))}
@@ -183,27 +185,27 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
 
       <Card>
         <form onSubmit={save} className="space-y-4" noValidate>
-          <h2 className="font-bold">Informations personnelles</h2>
-          <Field label="Nom affiché" name="display_name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" error={state?.fields?.display_name?.[0]} />
+          <h2 className="font-bold">{t("Informations personnelles")}</h2>
+          <Field label={t("Nom affiché")} name="display_name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" error={state?.fields?.display_name?.[0] && t(state.fields.display_name[0])} />
           <div>
-            <Field label="Nom d’utilisateur" name="username" value={handle} maxLength={30} autoCapitalize="none" spellCheck={false}
+            <Field label={t("Nom d’utilisateur")} name="username" value={handle} maxLength={30} autoCapitalize="none" spellCheck={false}
               onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/\s+/g, "_"))}
-              error={state?.fields?.username?.[0]} />
+              error={state?.fields?.username?.[0] && t(state.fields.username[0])} />
             {handle !== profile.username && (
               <p role="status" className={cn("mt-1 text-sm", !valid || checked ? "text-danger" : "text-fg-soft")}>
-                {!valid ? "3 à 30 caractères : lettres, chiffres ou _" : checked === null ? "Vérification…" : checked ? "Déjà pris." : "Disponible."}
+                {!valid ? t("3 à 30 caractères : lettres, chiffres ou _") : checked === null ? t("Vérification…") : checked ? t("Déjà pris.") : t("Disponible.")}
               </p>
             )}
           </div>
           <label className="block space-y-1 text-sm font-medium">
-            <span className="flex justify-between"><span>Biographie</span><span className="font-normal text-fg-soft">{bio.length}/300</span></span>
-            <textarea name="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={4} placeholder="Parlez un peu de vous" className={inputClass} />
+            <span className="flex justify-between"><span>{t("Biographie")}</span><span className="font-normal text-fg-soft">{bio.length}/300</span></span>
+            <textarea name="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={4} placeholder={t("Parlez un peu de vous")} className={inputClass} />
           </label>
-          {state?.error && <Notice kind="error">{state.error}</Notice>}
-          {state?.success && !dirty && <Notice>{state.success}</Notice>}
+          {state?.error && <Notice kind="error">{t(state.error)}</Notice>}
+          {state?.success && !dirty && <Notice>{t(state.success)}</Notice>}
           <div className={cn("flex gap-2", dirty && "sticky bottom-20 rounded-2xl border border-line bg-surface p-2 shadow-lg md:bottom-4")}>
-            <Button type="submit" className="flex-1" disabled={!dirty || saving || checked === true}>{saving ? "Enregistrement…" : "Enregistrer"}</Button>
-            {dirty && <Button variant="secondary" onClick={reset} disabled={saving}>Annuler</Button>}
+            <Button type="submit" className="flex-1" disabled={!dirty || saving || checked === true}>{saving ? t("Enregistrement…") : t("Enregistrer")}</Button>
+            {dirty && <Button variant="secondary" onClick={reset} disabled={saving}>{t("Annuler")}</Button>}
           </div>
         </form>
       </Card>

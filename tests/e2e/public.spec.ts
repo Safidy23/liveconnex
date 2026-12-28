@@ -27,3 +27,14 @@ test("l'œil affiche puis masque le mot de passe", async ({ page }) => {
   await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
   await expect(input).toHaveAttribute("type", "password");
 });
+
+test("on peut passer en anglais puis en malgache", async ({ page }) => {
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Malagasy" }).click();
+  await expect(page.getByRole("heading", { name: "Hiditra" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "mg");
+});

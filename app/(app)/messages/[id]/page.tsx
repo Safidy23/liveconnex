@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat/chat";
 import { listConversations } from "@/lib/conversations";
 import { requireUser } from "@/lib/supabase/server";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Conversation" };
+export const generateMetadata = async () => ({ title: (await getT())("Conversation") });
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

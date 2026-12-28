@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { relationAction } from "@/app/(app)/actions";
 import { Button } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
 
 export function RelationButton({
   kind,
@@ -17,6 +18,7 @@ export function RelationButton({
   variant?: "primary" | "secondary" | "danger" | "ghost";
   confirmText?: string;
 }) {
+  const t = useT();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   return (
@@ -35,7 +37,7 @@ export function RelationButton({
       >
         {children}
       </Button>
-      {error && <span role="alert" className="text-sm text-danger">{error}</span>}
+      {error && <span role="alert" className="text-sm text-danger">{t(error)}</span>}
     </span>
   );
 }

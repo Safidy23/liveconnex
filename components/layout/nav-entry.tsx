@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { cn } from "@/components/ui";
 import type { NavItem } from "./nav";
+import { useT } from "@/lib/i18n/client";
 
 export function NavEntry({
   item, active, wide, onShare, onNavigate,
@@ -13,9 +14,10 @@ export function NavEntry({
   onShare: () => void;
   onNavigate?: () => void;
 }) {
+  const t = useT();
   const Icon = item.icon;
   const soon = !item.href && !item.action;
-  const title = soon ? `${item.label} (bientôt)` : item.label;
+  const title = soon ? t("{label} (bientôt)", { label: t(item.label) }) : t(item.label);
   const className = cn(
     "group relative flex shrink-0 items-center rounded-xl transition",
     wide ? "min-h-12 w-full gap-4 px-4 text-[15px] font-medium" : "size-11 justify-center",
@@ -25,8 +27,8 @@ export function NavEntry({
   const content = (
     <>
       <Icon size={21} strokeWidth={1.75} aria-hidden />
-      {wide ? <span>{item.label}</span> : <span className="sr-only">{title}</span>}
-      {wide && soon && <span className="ml-auto rounded-full border border-line px-2 text-xs">bientôt</span>}
+      {wide ? <span>{t(item.label)}</span> : <span className="sr-only">{title}</span>}
+      {wide && soon && <span className="ml-auto rounded-full border border-line px-2 text-xs">{t("bientôt")}</span>}
     </>
   );
 

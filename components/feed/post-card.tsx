@@ -8,10 +8,13 @@ import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
 import { ago, AUTHOR, EMOJIS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
 
 export function PostCard({ post, me, image, onDeleted }: { post: Post; me: ProfileSummary; image?: string; onDeleted: () => void }) {
+  const t = useT();
+  const locale = useLocale();
   const [reactions, setReactions] = useState(post.post_reactions);
   const [count, setCount] = useState(post.post_comments[0]?.count ?? 0);
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -36,7 +39,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
           ? await table.update({ emoji }).eq("post_id", post.id).eq("user_id", me.id)
           : await table.insert({ post_id: post.id, emoji });
     if (error) setReactions(before);
-    setError(error ? "Réaction impossible." : "");
+    setError(error ? t("Réaction impossible.") : "");
   }
 
   async function toggleComments() {
@@ -47,7 +50,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
       .eq("post_id", post.id)
       .order("created_at", { ascending: false })
       .limit(30);
-    if (error) return setError("Commentaires indisponibles.");
+    if (error) return setError(t("Commentaires indisponibles."));
     setComments((data as unknown as Comment[]).reverse());
   }
 
@@ -61,7 +64,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
       .select("id, author_id, content, created_at")
       .single();
     setSending(false);
-    if (error) return setError("Commentaire impossible.");
+    if (error) return setError(t("Commentaire impossible."));
     setComments((list) => [...(list ?? []), { ...data, author: me }]);
     setCount((n) => n + 1);
     setDraft("");
@@ -69,24 +72,24 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   }
 
   async function removeComment(id: string) {
-    if (!window.confirm("Supprimer ce commentaire ?")) return;
+    if (!window.confirm(t("Supprimer ce commentaire ?"))) return;
     const { error } = await createClient().from("post_comments").delete().eq("id", id);
-    if (error) return setError("Suppression impossible.");
+    if (error) return setError(t("Suppression impossible."));
     setComments((list) => list?.filter((c) => c.id !== id) ?? null);
     setCount((n) => n - 1);
   }
 
   async function remove() {
-    if (!window.confirm("Supprimer cette publication ?")) return;
+    if (!window.confirm(t("Supprimer cette publication ?"))) return;
     const supabase = createClient();
     const { error } = await supabase.from("posts").delete().eq("id", post.id);
-    if (error) return setError("Suppression impossible.");
+    if (error) return setError(t("Suppression impossible."));
     if (post.image_path) await supabase.storage.from("post-media").remove([post.image_path]);
     onDeleted();
   }
 
   const Visibility = post.visibility === "public" ? Globe : Users;
-  const name = post.author?.display_name ?? "Membre";
+  const name = post.author?.display_name ?? t("Membre");
 
   return (
     <Card className="overflow-hidden p-0!">
@@ -96,12 +99,12 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
           <div className="min-w-0 flex-1">
             <Link href={own ? "/profile" : `/u/${post.author?.username}`} className="block truncate font-semibold">{name}</Link>
             <p className="flex items-center gap-1 text-xs text-fg-soft">
-              <span suppressHydrationWarning>{ago(post.created_at)}</span> ·
-              <Visibility size={12} aria-label={post.visibility === "public" ? "Tous les membres" : "Contacts"} />
+              <span suppressHydrationWarning>{ago(post.created_at, locale)}</span> ·
+              <Visibility size={12} aria-label={post.visibility === "public" ? t("Tous les membres") : t("Contacts")} />
             </p>
           </div>
           {own && (
-            <button type="button" aria-label="Supprimer la publication" onClick={() => void remove()} className="grid size-11 place-items-center rounded-full text-fg-soft hover:bg-muted">
+            <button type="button" aria-label={t("Supprimer la publication")} onClick={() => void remove()} className="grid size-11 place-items-center rounded-full text-fg-soft hover:bg-muted">
               <Trash2 size={18} aria-hidden />
             </button>
           )}
@@ -109,24 +112,24 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
         {post.content && <p className="px-4 pb-3 break-words whitespace-pre-wrap">{post.content}</p>}
         {post.image_path && (image
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={image} alt={`Photo publiée par ${name}`} className="max-h-[32rem] w-full object-cover" />
+          ? <img src={image} alt={t("Photo publiée par {name}", { name })} className="max-h-[32rem] w-full object-cover" />
           : <div className="h-48 bg-muted" />)}
         {reactions.length > 0 && (
           <p className="px-4 pt-2 text-sm text-fg-soft">{[...new Set(reactions.map((r) => r.emoji))].join("")} {reactions.length}</p>
         )}
         <div className="relative mt-2 grid grid-cols-2 border-t border-line">
           {picking && (
-            <div role="group" aria-label="Réactions" className="absolute bottom-full left-2 mb-1 flex rounded-full border border-line bg-surface p-1 shadow-lg">
+            <div role="group" aria-label={t("Réactions")} className="absolute bottom-full left-2 mb-1 flex rounded-full border border-line bg-surface p-1 shadow-lg">
               {EMOJIS.map((e) => (
                 <button key={e} type="button" onClick={() => void react(e)} aria-pressed={mine === e} className={cn("size-11 rounded-full text-xl transition hover:scale-125", mine === e && "bg-brand/12")}>{e}</button>
               ))}
             </div>
           )}
           <button type="button" aria-expanded={picking} onClick={() => setPicking((v) => !v)} className={cn("flex min-h-12 items-center justify-center gap-2 text-sm font-semibold", mine ? "text-brand" : "text-fg-soft")}>
-            {mine ? <span aria-hidden>{mine}</span> : <SmilePlus size={18} aria-hidden />} Réagir
+            {mine ? <span aria-hidden>{mine}</span> : <SmilePlus size={18} aria-hidden />}{" "}{t("Réagir")}
           </button>
           <button type="button" aria-expanded={comments !== null} onClick={() => void toggleComments()} className="flex min-h-12 items-center justify-center gap-2 text-sm font-semibold text-fg-soft">
-            <MessageCircle size={18} aria-hidden /> Commenter{count > 0 && ` (${count})`}
+            <MessageCircle size={18} aria-hidden />{" "}{t("Commenter")}{count > 0 && ` (${count})`}
           </button>
         </div>
         {error && <div className="px-4 pb-3"><Notice kind="error">{error}</Notice></div>}
@@ -137,18 +140,18 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
                 <Avatar name={c.author?.display_name ?? "?"} path={c.author?.avatar_path} size={32} />
                 <div className="min-w-0">
                   <p className="rounded-2xl bg-muted px-3 py-2 text-sm break-words">
-                    <strong className="block">{c.author?.display_name ?? "Membre"}</strong>{c.content}
+                    <strong className="block">{c.author?.display_name ?? t("Membre")}</strong>{c.content}
                   </p>
                   <p className="flex gap-3 px-2 text-xs text-fg-soft">
-                    <span>{ago(c.created_at)}</span>
-                    {(own || c.author_id === me.id) && <button type="button" onClick={() => void removeComment(c.id)}>Supprimer</button>}
+                    <span>{ago(c.created_at, locale)}</span>
+                    {(own || c.author_id === me.id) && <button type="button" onClick={() => void removeComment(c.id)}>{t("Supprimer")}</button>}
                   </p>
                 </div>
               </div>
             ))}
             <form onSubmit={comment} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} enterKeyHint="send" aria-label="Votre commentaire" placeholder="Écrire un commentaire" className={cn(inputClass, "rounded-full")} />
-              <button type="submit" disabled={!draft.trim() || sending} className="px-2 text-sm font-bold text-brand disabled:opacity-40">Envoyer</button>
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} enterKeyHint="send" aria-label={t("Votre commentaire")} placeholder={t("Écrire un commentaire")} className={cn(inputClass, "rounded-full")} />
+              <button type="submit" disabled={!draft.trim() || sending} className="px-2 text-sm font-bold text-brand disabled:opacity-40">{t("Envoyer")}</button>
             </form>
           </div>
         )}

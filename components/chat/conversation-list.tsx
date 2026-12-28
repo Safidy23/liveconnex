@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Empty } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
 import type { ConversationSummary } from "@/types/database";
+import { getT } from "@/lib/i18n/server";
 
 const TZ = "Indian/Antananarivo";
 function when(date: string) {
@@ -13,11 +14,12 @@ function when(date: string) {
     : d.toLocaleDateString("fr-FR", { timeZone: TZ, day: "2-digit", month: "2-digit" });
 }
 
-export function ConversationList({ items }: { items: ConversationSummary[] }) {
+export async function ConversationList({ items }: { items: ConversationSummary[] }) {
+  const t = await getT();
   if (!items.length)
     return (
-      <Empty title="Aucune conversation">
-        <Link href="/messages/new" className="text-brand">Démarrer une discussion</Link>
+      <Empty title={t("Aucune conversation")}>
+        <Link href="/messages/new" className="text-brand">{t("Démarrer une discussion")}</Link>
       </Empty>
     );
   return (
@@ -37,12 +39,12 @@ export function ConversationList({ items }: { items: ConversationSummary[] }) {
                   <span className={unread ? "flex min-w-0 items-center gap-1 text-sm font-medium" : "flex min-w-0 items-center gap-1 text-sm text-fg-soft"}>
                     {c.last_has_attachment && <Paperclip size={14} aria-hidden />}
                     <span className="truncate">
-                      {c.last_deleted ? "Message supprimé" : c.last_content || (c.last_has_attachment ? "Pièce jointe" : "Nouvelle conversation")}
+                      {c.last_deleted ? t("Message supprimé") : c.last_content || (c.last_has_attachment ? t("Pièce jointe") : t("Nouvelle conversation"))}
                     </span>
                   </span>
                   {unread > 0 && (
                     <span className="min-w-5 rounded-full bg-brand px-1.5 text-center text-xs font-bold text-on-brand">
-                      {unread}<span className="sr-only"> non lus</span>
+                      {unread}<span className="sr-only">{" "}{t("non lus")}</span>
                     </span>
                   )}
                 </span>

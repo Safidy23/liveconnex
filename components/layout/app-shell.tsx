@@ -12,6 +12,8 @@ import type { ProfileSummary } from "@/types/database";
 import { Logo } from "./logo";
 import { activeHref, groups } from "./nav";
 import { NavEntry } from "./nav-entry";
+import { useT } from "@/lib/i18n/client";
+import { LanguageSwitcher } from "./language-switcher";
 
 const tabs = [
   { href: "/feed", label: "Accueil", icon: LayoutGrid },
@@ -22,6 +24,7 @@ const tabs = [
 ];
 
 export function AppShell({ me, showPresence, children }: { me: ProfileSummary; showPresence: boolean; children: React.ReactNode }) {
+  const t = useT();
   const userId = me.id;
   const path = usePathname();
   const router = useRouter();
@@ -72,9 +75,9 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
     drawer.current?.close();
     const url = `${window.location.origin}/signup`;
     try {
-      if (navigator.share) return await navigator.share({ title: "LIVE CONNEX", text: `Retrouvez-moi sur LIVE CONNEX : @${me.username}`, url });
+      if (navigator.share) return await navigator.share({ title: "LIVE CONNEX", text: t("Retrouvez-moi sur LIVE CONNEX : @{name}", { name: me.username }), url });
       await navigator.clipboard.writeText(url);
-      setInvite("Lien d’invitation copié.");
+      setInvite(t("Lien d’invitation copié."));
     } catch (error) {
       // Partage annulé, ou contexte non sécurisé (HTTP) : on montre le lien.
       if ((error as Error).name !== "AbortError") setInvite(url);
@@ -91,7 +94,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" width={36} height={36} />
         </Link>
-        <nav aria-label="Navigation principale" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none]">
+        <nav aria-label={t("Navigation principale")} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto [scrollbar-width:none]">
           {groups.map((group, index) => (
             <div key={index} className={cn("flex flex-col items-center gap-1", index > 0 && "mt-2 border-t border-line pt-3")}>
               {group.map((item) => (
@@ -100,24 +103,24 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
             </div>
           ))}
         </nav>
-        <Link href="/profile" aria-label="Mon profil" className="mt-2"><Avatar name={me.display_name} path={me.avatar_path} size={36} /></Link>
+        <Link href="/profile" aria-label={t("Mon profil")} className="mt-2"><Avatar name={me.display_name} path={me.avatar_path} size={36} /></Link>
       </aside>
 
       <div className="min-w-0 flex-1">
         {!inConversation && (
           <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-2 backdrop-blur md:hidden">
-            <button type="button" aria-label="Ouvrir le menu" className="grid size-12 place-items-center rounded-full active:bg-muted" onClick={() => drawer.current?.showModal()}>
+            <button type="button" aria-label={t("Ouvrir le menu")} className="grid size-12 place-items-center rounded-full active:bg-muted" onClick={() => drawer.current?.showModal()}>
               <Menu aria-hidden />
             </button>
             <Logo href="/feed" />
-            <Link href="/profile" aria-label="Mon profil" className="ml-auto mr-2"><Avatar name={me.display_name} path={me.avatar_path} size={34} /></Link>
+            <Link href="/profile" aria-label={t("Mon profil")} className="ml-auto mr-2"><Avatar name={me.display_name} path={me.avatar_path} size={34} /></Link>
           </header>
         )}
-        {!online && <div className="px-4 pt-2"><Notice kind="error">Hors ligne. Reconnexion en attente…</Notice></div>}
+        {!online && <div className="px-4 pt-2"><Notice kind="error">{t("Hors ligne. Reconnexion en attente…")}</Notice></div>}
         {invite && (
           <div className="flex items-center gap-2 px-4 pt-2" role="status">
-            <input readOnly value={invite} aria-label="Invitation" className={inputClass} onFocus={(e) => e.target.select()} />
-            <button type="button" aria-label="Fermer" className="p-3" onClick={() => setInvite("")}><X size={18} aria-hidden /></button>
+            <input readOnly value={invite} aria-label={t("Invitation")} className={inputClass} onFocus={(e) => e.target.select()} />
+            <button type="button" aria-label={t("Fermer")} className="p-3" onClick={() => setInvite("")}><X size={18} aria-hidden /></button>
           </div>
         )}
         <main className={inConversation ? "" : "mx-auto max-w-3xl space-y-5 p-4 pb-28 md:p-8"}>{children}</main>
@@ -125,7 +128,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
 
       <dialog
         ref={drawer}
-        aria-label="Menu"
+        aria-label={t("Menu")}
         className="m-0 h-dvh max-h-dvh w-72 max-w-[85vw] border-r border-line bg-surface p-0 text-fg backdrop:bg-black/50"
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       >
@@ -136,11 +139,11 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
               <span className="block truncate font-semibold">{me.display_name}</span>
               <span className="block truncate text-sm text-fg-soft">@{me.username}</span>
             </span>
-            <button type="button" aria-label="Fermer le menu" className="grid size-11 place-items-center rounded-full active:bg-muted" onClick={() => drawer.current?.close()}>
+            <button type="button" aria-label={t("Fermer le menu")} className="grid size-11 place-items-center rounded-full active:bg-muted" onClick={() => drawer.current?.close()}>
               <X aria-hidden />
             </button>
           </div>
-          <nav aria-label="Toutes les rubriques" className="flex-1 overflow-y-auto p-2">
+          <nav aria-label={t("Toutes les rubriques")} className="flex-1 overflow-y-auto p-2">
             {groups.map((group, index) => (
               <div key={index} className={cn(index > 0 && "mt-2 border-t border-line pt-2")}>
                 {group.map((item) => (
@@ -149,11 +152,12 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
               </div>
             ))}
           </nav>
+          <div className="border-t border-line p-3 text-center"><LanguageSwitcher /></div>
         </div>
       </dialog>
 
       {!inConversation && (
-        <nav aria-label="Navigation mobile" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label={t("Navigation mobile")} className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
           {tabs.map(({ href, label, icon: Icon }) => {
             const active = path === href || path.startsWith(`${href}/`);
             return (
@@ -161,10 +165,10 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
                 <span className={cn("grid h-8 w-14 place-items-center rounded-full transition", active && "bg-brand/12")}>
                   <Icon size={22} strokeWidth={1.75} aria-hidden />
                 </span>
-                {label}
+                {t(label)}
                 {href === "/notifications" && unread > 0 && (
                   <span className="absolute top-1.5 left-1/2 ml-2 rounded-full bg-brand px-1.5 text-[11px] font-bold text-on-brand">
-                    {badge}<span className="sr-only"> non lues</span>
+                    {badge}<span className="sr-only">{" "}{t("non lues")}</span>
                   </span>
                 )}
               </Link>

@@ -6,11 +6,12 @@ import { buttonClass, cn, Empty } from "@/components/ui";
 import { listConversations } from "@/lib/conversations";
 import { requireUser } from "@/lib/supabase/server";
 import type { Message } from "@/types/database";
+import { getT } from "@/lib/i18n/server";
 
 const kinds = { all: "Tout", documents: "Documents", audio: "Musique", images: "Photos", videos: "Vidéos" };
 const PAGE = 24;
 
-export const metadata = { title: "Fichiers" };
+export const generateMetadata = async () => ({ title: (await getT())("Fichiers") });
 
 export default async function LibraryPage({
   params, searchParams,
@@ -18,6 +19,7 @@ export default async function LibraryPage({
   params: Promise<{ kind?: string[] }>;
   searchParams: Promise<{ page?: string }>;
 }) {
+  const t = await getT();
   const segments = (await params).kind ?? [];
   const kind = (segments[0] ?? "all") as keyof typeof kinds;
   if (segments.length > 1 || !Object.hasOwn(kinds, kind)) notFound();
@@ -35,11 +37,11 @@ export default async function LibraryPage({
 
   return (
     <>
-      <PageHeader title="Fichiers" subtitle="Partagés dans vos conversations" />
-      <nav aria-label="Type de fichier" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <PageHeader title={t("Fichiers")} subtitle={t("Partagés dans vos conversations")} />
+      <nav aria-label={t("Type de fichier")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {Object.entries(kinds).map(([key, label]) => (
           <Link key={key} href={key === "all" ? "/library" : `/library/${key}`} aria-current={key === kind ? "page" : undefined} className={cn(buttonClass(key === kind ? "primary" : "secondary"), "shrink-0 rounded-full")}>
-            {label}
+            {t(label)}
           </Link>
         ))}
       </nav>
@@ -55,11 +57,11 @@ export default async function LibraryPage({
           ))}
         </ul>
       ) : (
-        <Empty title="Aucun fichier">Les fichiers envoyés dans vos conversations apparaîtront ici.</Empty>
+        <Empty title={t("Aucun fichier")}>{t("Les fichiers envoyés dans vos conversations apparaîtront ici.")}</Empty>
       )}
       <div className="flex justify-between">
-        {page > 0 ? <Link href={`${base}?page=${page - 1}`} className={buttonClass("secondary")}>Plus récents</Link> : <span />}
-        {data.length > PAGE && <Link href={`${base}?page=${page + 1}`} className={buttonClass("secondary")}>Plus anciens</Link>}
+        {page > 0 ? <Link href={`${base}?page=${page - 1}`} className={buttonClass("secondary")}>{t("Plus récents")}</Link> : <span />}
+        {data.length > PAGE && <Link href={`${base}?page=${page + 1}`} className={buttonClass("secondary")}>{t("Plus anciens")}</Link>}
       </div>
     </>
   );

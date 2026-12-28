@@ -4,11 +4,13 @@ import { buttonClass } from "@/components/ui";
 import { SUMMARY } from "@/lib/relations";
 import { requireUser } from "@/lib/supabase/server";
 import type { Notification } from "@/types/database";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Notifications" };
+export const generateMetadata = async () => ({ title: (await getT())("Notifications") });
 const PAGE = 20;
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const t = await getT();
   const page = Math.max(0, Math.trunc(Number((await searchParams).page)) || 0);
   const { supabase } = await requireUser();
   const { data, error } = await supabase
@@ -20,11 +22,11 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const rows = data as unknown as Notification[];
   return (
     <>
-      <h1 className="text-2xl font-bold">Notifications</h1>
+      <h1 className="text-2xl font-bold">{t("Notifications")}</h1>
       <NotificationList items={rows.slice(0, PAGE)} />
       <div className="flex justify-between">
-        {page > 0 ? <Link href={`/notifications?page=${page - 1}`} className={buttonClass("secondary")}>Plus récentes</Link> : <span />}
-        {rows.length > PAGE && <Link href={`/notifications?page=${page + 1}`} className={buttonClass("secondary")}>Plus anciennes</Link>}
+        {page > 0 ? <Link href={`/notifications?page=${page - 1}`} className={buttonClass("secondary")}>{t("Plus récentes")}</Link> : <span />}
+        {rows.length > PAGE && <Link href={`/notifications?page=${page + 1}`} className={buttonClass("secondary")}>{t("Plus anciennes")}</Link>}
       </div>
     </>
   );

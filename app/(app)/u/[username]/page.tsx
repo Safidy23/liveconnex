@@ -8,8 +8,10 @@ import { getRelations } from "@/lib/relations";
 import { requireUser } from "@/lib/supabase/server";
 import { username } from "@/lib/validations";
 import type { Profile } from "@/types/database";
+import { getT } from "@/lib/i18n/server";
 
 export default async function PublicProfilePage({ params }: { params: Promise<{ username: string }> }) {
+  const t = await getT();
   const parsed = username.safeParse((await params).username);
   if (!parsed.success) notFound();
   const { supabase, user } = await requireUser();
@@ -31,10 +33,10 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
       <div className="flex flex-wrap justify-center gap-2">
         <RelationActions id={person.id} relations={relations} />
         {relations.friendIds.includes(person.id) && (
-          <RelationButton kind="remove" target={person.id} variant="secondary" confirmText="Retirer ce contact ?">Retirer</RelationButton>
+          <RelationButton kind="remove" target={person.id} variant="secondary" confirmText={t("Retirer ce contact ?")}>{t("Retirer")}</RelationButton>
         )}
         {!blocked && (
-          <RelationButton kind="block" target={person.id} variant="danger" confirmText="Bloquer cette personne ?">Bloquer</RelationButton>
+          <RelationButton kind="block" target={person.id} variant="danger" confirmText={t("Bloquer cette personne ?")}>{t("Bloquer")}</RelationButton>
         )}
       </div>
       <ReportForm target={person.id} />

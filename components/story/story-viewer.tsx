@@ -7,6 +7,7 @@ import { ago } from "@/components/feed/types";
 import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
 import { BACKGROUNDS, type StoryGroup } from "./types";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 const DURATION = 6000;
 const STEP = 100;
@@ -20,6 +21,8 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
   onDeleted: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const [position, setPosition] = useState({ group: start, index: 0 });
   const [elapsed, setElapsed] = useState(0);
@@ -89,7 +92,7 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
   }, [story?.id, own]);
 
   async function remove() {
-    if (!story || !window.confirm("Supprimer cette story ?")) return setPaused(false);
+    if (!story || !window.confirm(t("Supprimer cette story ?"))) return setPaused(false);
     const supabase = createClient();
     const { error } = await supabase.from("stories").delete().eq("id", story.id);
     if (!error && story.image_path) await supabase.storage.from("story-media").remove([story.image_path]);
@@ -101,7 +104,7 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
   const names = viewers?.id === story.id ? viewers.names : [];
 
   return (
-    <dialog ref={dialog} aria-label={`Story de ${group.author.display_name}`} onClose={onClose} className="m-auto h-dvh max-h-dvh w-full max-w-md bg-black p-0 text-white backdrop:bg-black/90 sm:h-[92dvh] sm:rounded-3xl">
+    <dialog ref={dialog} aria-label={t("Story de {name}", { name: group.author.display_name })} onClose={onClose} className="m-auto h-dvh max-h-dvh w-full max-w-md bg-black p-0 text-white backdrop:bg-black/90 sm:h-[92dvh] sm:rounded-3xl">
       <div className="relative flex h-full flex-col" style={{ background: story.image_path ? "#000" : BACKGROUNDS[story.background] }}>
         <div className="absolute inset-x-0 top-0 z-10 space-y-2 bg-gradient-to-b from-black/60 to-transparent p-3">
           <div className="flex gap-1">
@@ -114,10 +117,10 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
           <div className="flex items-center gap-2">
             <Avatar name={group.author.display_name} path={group.author.avatar_path} size={36} />
             <p className="min-w-0 flex-1 truncate text-sm font-semibold">
-              {own ? "Votre story" : group.author.display_name} <span className="font-normal text-white/80">· {ago(story.created_at)}</span>
+              {own ? t("Votre story") : group.author.display_name} <span className="font-normal text-white/80">· {ago(story.created_at, locale)}</span>
             </p>
-            {own && <button type="button" aria-label="Supprimer la story" onClick={() => { setPaused(true); void remove(); }} className="grid size-11 place-items-center"><Trash2 size={20} aria-hidden /></button>}
-            <button type="button" aria-label="Fermer" onClick={onClose} className="grid size-11 place-items-center"><X aria-hidden /></button>
+            {own && <button type="button" aria-label={t("Supprimer la story")} onClick={() => { setPaused(true); void remove(); }} className="grid size-11 place-items-center"><Trash2 size={20} aria-hidden /></button>}
+            <button type="button" aria-label={t("Fermer")} onClick={onClose} className="grid size-11 place-items-center"><X aria-hidden /></button>
           </div>
         </div>
 
@@ -126,28 +129,28 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
           {story.image_path ? (
             images[story.image_path] && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={images[story.image_path]} alt={story.content || "Photo"} className="size-full object-contain" />
+              <img src={images[story.image_path]} alt={story.content || t("Photo")} className="size-full object-contain" />
             )
           ) : (
             <p className="px-8 text-center text-2xl font-bold break-words whitespace-pre-wrap">{story.content}</p>
           )}
         </div>
-        <button type="button" aria-label="Story précédente" onClick={() => go(-1)} className="absolute top-24 bottom-24 left-0 w-1/3" />
-        <button type="button" aria-label="Story suivante" onClick={() => go(1)} className="absolute top-24 right-0 bottom-24 w-2/3" />
+        <button type="button" aria-label={t("Story précédente")} onClick={() => go(-1)} className="absolute top-24 bottom-24 left-0 w-1/3" />
+        <button type="button" aria-label={t("Story suivante")} onClick={() => go(1)} className="absolute top-24 right-0 bottom-24 w-2/3" />
 
         <div className="absolute inset-x-0 bottom-0 z-10 space-y-2 bg-gradient-to-t from-black/70 to-transparent p-4 text-center">
           {story.image_path && story.content && <p className="break-words">{story.content}</p>}
           {own ? (
             <details onToggle={(e) => setPaused(e.currentTarget.open)}>
               <summary className="flex cursor-pointer list-none items-center justify-center gap-2 text-sm font-semibold">
-                <Eye size={18} aria-hidden /> {names.length} vue{names.length > 1 ? "s" : ""}
+                <Eye size={18} aria-hidden /> {names.length} {t(names.length > 1 ? "vues" : "vue")}
               </summary>
-              <p className="mt-1 text-sm">{names.join(", ") || "Personne pour le moment."}</p>
+              <p className="mt-1 text-sm">{names.join(", ") || t("Personne pour le moment.")}</p>
             </details>
           ) : (
             <button type="button" onClick={() => startAction(async () => { await relationAction("message", story.author_id); })}
               className="mx-auto flex min-h-11 items-center gap-2 rounded-full border border-white/60 px-5 text-sm font-semibold">
-              <MessageSquare size={18} aria-hidden /> Répondre
+              <MessageSquare size={18} aria-hidden />{" "}{t("Répondre")}
             </button>
           )}
         </div>

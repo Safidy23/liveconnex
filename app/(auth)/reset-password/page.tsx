@@ -1,18 +1,20 @@
 import { AuthForm } from "@/components/layout/auth-form";
 import { resetPassword } from "../actions";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Nouveau mot de passe" };
+export const generateMetadata = async () => ({ title: (await getT())("Nouveau mot de passe") });
 
-export default function ResetPage() {
+export default async function ResetPage() {
+  const t = await getT();
   return (
     <>
-      <h1 className="text-xl font-bold">Nouveau mot de passe</h1>
+      <h1 className="text-xl font-bold">{t("Nouveau mot de passe")}</h1>
       <AuthForm
         action={resetPassword}
-        submit="Enregistrer"
+        submit={t("Enregistrer")}
         inputs={[
-          { name: "password", label: "Nouveau mot de passe", type: "password", autoComplete: "new-password" },
-          { name: "confirm", label: "Confirmation", type: "password", autoComplete: "new-password" },
+          { name: "password", label: t("Nouveau mot de passe"), type: "password", autoComplete: "new-password" },
+          { name: "confirm", label: t("Confirmation"), type: "password", autoComplete: "new-password" },
         ]}
       />
     </>

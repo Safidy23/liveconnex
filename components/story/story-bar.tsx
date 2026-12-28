@@ -9,6 +9,7 @@ import type { ProfileSummary } from "@/types/database";
 import { StoryComposer } from "./story-composer";
 import { StoryViewer } from "./story-viewer";
 import type { Story, StoryGroup } from "./types";
+import { useT } from "@/lib/i18n/client";
 
 async function fetchStories(userId: string) {
   const supabase = createClient();
@@ -37,6 +38,7 @@ async function fetchStories(userId: string) {
 }
 
 export function StoryBar({ me }: { me: ProfileSummary }) {
+  const t = useT();
   const [data, setData] = useState<{ stories: Story[]; images: Record<string, string>; seen: Set<string> } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [composing, setComposing] = useState(false);
@@ -55,7 +57,7 @@ export function StoryBar({ me }: { me: ProfileSummary }) {
     load();
   }, [load]);
 
-  if (status === "unavailable") return <Notice>Les stories seront bientôt disponibles.</Notice>;
+  if (status === "unavailable") return <Notice>{t("Les stories seront bientôt disponibles.")}</Notice>;
 
   const byAuthor = new Map<string, StoryGroup>();
   for (const story of data?.stories ?? []) {
@@ -74,28 +76,28 @@ export function StoryBar({ me }: { me: ProfileSummary }) {
   const ring = (unseen: boolean) => cn("block rounded-full p-[3px]", unseen ? "bg-gradient-to-br from-brand to-accent" : "bg-line");
 
   return (
-    <section aria-label="Stories">
+    <section aria-label={t("Stories")}>
       <Card className="p-0!">
         <ul className="flex gap-4 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
           <li className="relative w-[72px] shrink-0 text-center">
-            <button type="button" aria-label={mine ? "Voir votre story" : "Ajouter une story"} onClick={() => (mine ? open(mine) : setComposing(true))} className="active:scale-95">
+            <button type="button" aria-label={mine ? t("Voir votre story") : t("Ajouter une story")} onClick={() => (mine ? open(mine) : setComposing(true))} className="active:scale-95">
               <span className={ring(!!mine)}><span className="block rounded-full border-2 border-surface"><Avatar name={me.display_name} path={me.avatar_path} size={60} /></span></span>
             </button>
-            <button type="button" aria-label="Nouvelle story" onClick={() => setComposing(true)} className="absolute top-11 right-0 grid size-7 place-items-center rounded-full border-2 border-surface bg-brand text-on-brand">
+            <button type="button" aria-label={t("Nouvelle story")} onClick={() => setComposing(true)} className="absolute top-11 right-0 grid size-7 place-items-center rounded-full border-2 border-surface bg-brand text-on-brand">
               <Plus size={16} aria-hidden />
             </button>
-            <span className="mt-1 block truncate text-xs">Votre story</span>
+            <span className="mt-1 block truncate text-xs">{t("Votre story")}</span>
           </li>
           {others.map((group) => (
             <li key={group.author.id} className="w-[72px] shrink-0 text-center">
-              <button type="button" aria-label={`Story de ${group.author.display_name}${group.unseen ? " (nouvelle)" : ""}`} onClick={() => open(group)} className="w-full active:scale-95">
+              <button type="button" aria-label={t(group.unseen ? "Story de {name} (nouvelle)" : "Story de {name}", { name: group.author.display_name })} onClick={() => open(group)} className="w-full active:scale-95">
                 <span className={cn(ring(group.unseen), "mx-auto w-fit")}><span className="block rounded-full border-2 border-surface"><Avatar name={group.author.display_name} path={group.author.avatar_path} size={60} /></span></span>
                 <span className="mt-1 block truncate text-xs">{group.author.display_name.split(" ")[0]}</span>
               </button>
             </li>
           ))}
-          {status === "loading" && <li role="status" className="size-[70px] shrink-0 animate-pulse rounded-full bg-muted"><span className="sr-only">Chargement…</span></li>}
-          {status === "error" && <li className="self-center text-sm text-danger">Stories indisponibles. <button type="button" className="underline" onClick={load}>Réessayer</button></li>}
+          {status === "loading" && <li role="status" className="size-[70px] shrink-0 animate-pulse rounded-full bg-muted"><span className="sr-only">{t("Chargement…")}</span></li>}
+          {status === "error" && <li className="self-center text-sm text-danger">{t("Stories indisponibles.")}{" "}<button type="button" className="underline" onClick={load}>{t("Réessayer")}</button></li>}
         </ul>
       </Card>
       {composing && <StoryComposer userId={me.id} onClose={() => setComposing(false)} onPublished={load} />}

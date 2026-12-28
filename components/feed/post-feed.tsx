@@ -7,6 +7,7 @@ import { Composer } from "./composer";
 import { PostCard } from "./post-card";
 import { AUTHOR, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
+import { useT } from "@/lib/i18n/client";
 
 const PAGE = 10;
 
@@ -28,6 +29,7 @@ async function fetchPosts(before?: string) {
 }
 
 export function PostFeed({ me }: { me: ProfileSummary }) {
+  const t = useT();
   const [posts, setPosts] = useState<Post[]>([]);
   const [images, setImages] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
@@ -47,27 +49,27 @@ export function PostFeed({ me }: { me: ProfileSummary }) {
     reload();
   }, [reload]);
 
-  if (status === "unavailable") return <Notice>Les publications seront bientôt disponibles.</Notice>;
+  if (status === "unavailable") return <Notice>{t("Les publications seront bientôt disponibles.")}</Notice>;
 
   return (
-    <section className="space-y-3" aria-label="Fil d’actualité">
-      <h2 className="font-bold">Fil d’actualité</h2>
+    <section className="space-y-3" aria-label={t("Fil d’actualité")}>
+      <h2 className="font-bold">{t("Fil d’actualité")}</h2>
       <Composer me={me} onPublished={reload} />
-      {status === "loading" && <div role="status" className="h-32 animate-pulse rounded-2xl bg-muted"><span className="sr-only">Chargement…</span></div>}
+      {status === "loading" && <div role="status" className="h-32 animate-pulse rounded-2xl bg-muted"><span className="sr-only">{t("Chargement…")}</span></div>}
       {status === "error" && (
         <div className="space-y-2">
-          <Notice kind="error">Impossible de charger les publications.</Notice>
-          <Button variant="secondary" onClick={reload}>Réessayer</Button>
+          <Notice kind="error">{t("Impossible de charger les publications.")}</Notice>
+          <Button variant="secondary" onClick={reload}>{t("Réessayer")}</Button>
         </div>
       )}
-      {status === "ready" && !posts.length && <Empty title="Aucune publication">Soyez la première personne à partager quelque chose.</Empty>}
+      {status === "ready" && !posts.length && <Empty title={t("Aucune publication")}>{t("Soyez la première personne à partager quelque chose.")}</Empty>}
       {posts.map((post) => (
         <PostCard key={post.id} post={post} me={me} image={post.image_path ? images[post.image_path] : undefined}
           onDeleted={() => setPosts((list) => list.filter((p) => p.id !== post.id))} />
       ))}
       {more && (
         <div className="text-center">
-          <Button variant="secondary" onClick={() => void fetchPosts(posts.at(-1)?.created_at).then((r) => apply(r, true))}>Voir plus</Button>
+          <Button variant="secondary" onClick={() => void fetchPosts(posts.at(-1)?.created_at).then((r) => apply(r, true))}>{t("Voir plus")}</Button>
         </div>
       )}
     </section>

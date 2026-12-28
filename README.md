@@ -23,6 +23,9 @@ validations, fusion des messages, pages publiques et redirections (desktop et mo
 
 **Stories (24 h, contacts) :** nécessitent `supabase/migrations/20261228000005_stories.sql`.
 
+**Langues :** français, anglais, malgache (`lib/i18n/dictionary.ts`). Les e-mails envoyés par Supabase ne
+sont pas traduits.
+
 **Reste à faire :** groupes, vidéos et modification dans les publications, administration et modération
 (les signalements se consultent dans la table `reports`), notifications push, appels audio/vidéo.
 

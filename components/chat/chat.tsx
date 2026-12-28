@@ -13,11 +13,13 @@ import type { ConversationSummary, Message } from "@/types/database";
 import { Attachment } from "./attachment";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
+import { useT } from "@/lib/i18n/client";
 
 const PAGE = 30;
 const EDIT_WINDOW = 15 * 60 * 1000;
 
 export function Chat({ userId, conversation, canPost }: { userId: string; conversation: ConversationSummary; canPost: boolean }) {
+  const t = useT();
   const [supabase] = useState(createClient);
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -126,7 +128,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       .from("messages").select("*").eq("conversation_id", id)
       .lt("created_at", oldest.created_at)
       .order("created_at", { ascending: false }).limit(PAGE);
-    if (error) return setError("Chargement impossible.");
+    if (error) return setError(t("Chargement impossible."));
     add(data as Message[]);
     setHasMore(data.length === PAGE);
   }
@@ -176,13 +178,13 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
   async function submit(event?: React.FormEvent) {
     event?.preventDefault();
     const parsed = messageSchema.safeParse(draft);
-    if (!parsed.success) return setError(parsed.error.issues[0].message);
+    if (!parsed.success) return setError(t(parsed.error.issues[0].message));
     const content = parsed.data;
     if (!content && !file) return;
     setError("");
     if (editing) {
       const { data, error } = await supabase.from("messages").update({ content }).eq("id", editing.id).select().single();
-      if (error) return setError("Modification impossible (limite : 15 minutes).");
+      if (error) return setError(t("Modification impossible (limite : 15 minutes)."));
       add([data as Message]);
       setEditing(null);
       setDraft("");
@@ -201,16 +203,16 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
   }
 
   async function remove(message: Message) {
-    if (!window.confirm("Supprimer ce message pour tout le monde ?")) return;
+    if (!window.confirm(t("Supprimer ce message pour tout le monde ?"))) return;
     const { data, error } = await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", message.id).select().single();
-    if (error) return setError("Suppression impossible.");
+    if (error) return setError(t("Suppression impossible."));
     if (message.attachment_path) await supabase.storage.from("message-attachments").remove([message.attachment_path]);
     add([data as Message]);
   }
 
   async function pick(chosen: File) {
     const problem = await checkFile(chosen, ATTACHMENT_TYPES, MAX_ATTACHMENT);
-    setError(problem ?? "");
+    setError(problem ? t(problem) : "");
     setFile(problem ? null : chosen);
   }
 
@@ -238,44 +240,44 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b border-line bg-surface px-3 py-2">
-        <Link href="/messages" aria-label="Retour aux conversations" className="p-2"><ArrowLeft aria-hidden /></Link>
+        <Link href="/messages" aria-label={t("Retour aux conversations")} className="p-2"><ArrowLeft aria-hidden /></Link>
         <Avatar name={conversation.display_name} path={conversation.avatar_path} online={otherOnline} />
         <Link href={`/u/${conversation.username}`} className="min-w-0 flex-1">
           <h1 className="truncate font-bold">{conversation.display_name}</h1>
-          <p className="text-xs text-fg-soft" aria-live="polite">{typing ? "écrit…" : otherOnline ? "en ligne" : `@${conversation.username}`}</p>
+          <p className="text-xs text-fg-soft" aria-live="polite">{typing ? t("écrit…") : otherOnline ? t("en ligne") : `@${conversation.username}`}</p>
         </Link>
-        <Button variant="ghost" aria-label="Rechercher dans la conversation" aria-expanded={query !== null} onClick={() => { setQuery(query === null ? "" : null); setFound([]); }}>
+        <Button variant="ghost" aria-label={t("Rechercher dans la conversation")} aria-expanded={query !== null} onClick={() => { setQuery(query === null ? "" : null); setFound([]); }}>
           <Search size={18} aria-hidden />
         </Button>
       </header>
 
       {query !== null && (
         <div className="max-h-60 space-y-2 overflow-y-auto border-b border-line p-3">
-          <input autoFocus value={query} onChange={(e) => void search(e.target.value)} placeholder="Rechercher…" aria-label="Texte recherché" className={inputClass} />
+          <input autoFocus value={query} onChange={(e) => void search(e.target.value)} placeholder={t("Rechercher…")} aria-label={t("Texte recherché")} className={inputClass} />
           {found.map((m) => (
             <p key={m.id} className="rounded-xl bg-muted px-3 py-2 text-sm">
               <time className="block text-xs text-fg-soft">{new Date(m.created_at).toLocaleString("fr-FR")}</time>
               {m.content}
             </p>
           ))}
-          {query.trim().length >= 2 && !found.length && <p className="text-sm text-fg-soft">Aucun résultat.</p>}
+          {query.trim().length >= 2 && !found.length && <p className="text-sm text-fg-soft">{t("Aucun résultat.")}</p>}
         </div>
       )}
 
       {(!connected || !online) && status === "ready" && (
-        <p role="status" className="bg-muted px-3 py-1 text-center text-xs">Reconnexion au temps réel…</p>
+        <p role="status" className="bg-muted px-3 py-1 text-center text-xs">{t("Reconnexion au temps réel…")}</p>
       )}
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-3" role="log" aria-label="Messages">
-        {status === "loading" && <p role="status" className="text-center text-fg-soft">Chargement…</p>}
+      <div className="flex-1 space-y-2 overflow-y-auto p-3" role="log" aria-label={t("Messages")}>
+        {status === "loading" && <p role="status" className="text-center text-fg-soft">{t("Chargement…")}</p>}
         {status === "error" && (
           <div className="space-y-2 text-center">
-            <Notice kind="error">Impossible de charger les messages.</Notice>
-            <Button onClick={() => void loadLatest()}>Réessayer</Button>
+            <Notice kind="error">{t("Impossible de charger les messages.")}</Notice>
+            <Button onClick={() => void loadLatest()}>{t("Réessayer")}</Button>
           </div>
         )}
-        {status === "ready" && !messages.length && <Empty title="Aucun message">Dites bonjour !</Empty>}
-        {hasMore && <div className="text-center"><Button variant="ghost" onClick={() => void loadOlder()}>Messages précédents</Button></div>}
+        {status === "ready" && !messages.length && <Empty title={t("Aucun message")}>{t("Dites bonjour !")}</Empty>}
+        {hasMore && <div className="text-center"><Button variant="ghost" onClick={() => void loadOlder()}>{t("Messages précédents")}</Button></div>}
         {messages.map((m) => {
           const mine = m.sender_id === userId;
           const quoted = m.reply_to ? byId.get(m.reply_to) : null;
@@ -285,11 +287,11 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
               <div className={cn("max-w-[85%] rounded-2xl px-3 py-2 sm:max-w-[70%]", mine ? "rounded-br-sm bg-brand text-on-brand" : "rounded-bl-sm border border-line bg-surface")}>
                 {m.reply_to && !m.deleted_at && (
                   <p className="mb-1 line-clamp-2 border-l-2 border-current pl-2 text-xs opacity-80">
-                    {quoted ? quoted.deleted_at ? "Message supprimé" : quoted.content || quoted.attachment_name : "Réponse à un message plus ancien"}
+                    {quoted ? quoted.deleted_at ? t("Message supprimé") : quoted.content || quoted.attachment_name : t("Réponse à un message plus ancien")}
                   </p>
                 )}
                 {m.deleted_at ? (
-                  <p className="italic opacity-80">Message supprimé</p>
+                  <p className="italic opacity-80">{t("Message supprimé")}</p>
                 ) : (
                   <>
                     {m.attachment_path && <Attachment message={m} />}
@@ -298,25 +300,25 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
                   </>
                 )}
                 <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] opacity-80">
-                  {m.edited_at && !m.deleted_at && "modifié · "}
+                  {m.edited_at && !m.deleted_at && t(t("modifié · "))}
                   <time dateTime={m.created_at}>{new Date(m.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</time>
-                  {mine && (m.state === "sending" ? <Clock size={12} aria-label="Envoi en cours" /> : seen ? <CheckCheck size={14} aria-label="Vu" /> : !m.state && <Check size={14} aria-label="Envoyé" />)}
+                  {mine && (m.state === "sending" ? <Clock size={12} aria-label={t("Envoi en cours")} /> : seen ? <CheckCheck size={14} aria-label={t("Vu")} /> : !m.state && <Check size={14} aria-label={t("Envoyé")} />)}
                 </p>
               </div>
               {m.state === "failed" ? (
-                <button type="button" className="text-xs text-danger underline" onClick={() => void deliver(m)}>Non envoyé — réessayer</button>
+                <button type="button" className="text-xs text-danger underline" onClick={() => void deliver(m)}>{t("Non envoyé — réessayer")}</button>
               ) : (
                 !m.deleted_at && !m.state && (
                   <div className="flex gap-4 px-1 text-xs text-fg-soft [&>button]:min-h-9">
                     {canPost && (
                       <button type="button" className="inline-flex items-center gap-1 py-1" onClick={() => { setReplyTo(m); setEditing(null); }}>
-                        <Reply size={12} aria-hidden /> Répondre
+                        <Reply size={12} aria-hidden />{" "}{t("Répondre")}
                       </button>
                     )}
                     {mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
-                      <button type="button" className="py-1" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); }}>Modifier</button>
+                      <button type="button" className="py-1" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); }}>{t("Modifier")}</button>
                     )}
-                    {mine && <button type="button" className="py-1" onClick={() => void remove(m)}>Supprimer</button>}
+                    {mine && <button type="button" className="py-1" onClick={() => void remove(m)}>{t("Supprimer")}</button>}
                   </div>
                 )
               )}
@@ -329,34 +331,34 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       <div className="border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {error && <div className="mb-2"><Notice kind="error">{error}</Notice></div>}
         {!canPost ? (
-          <Notice>Vous ne pouvez plus écrire dans cette conversation.</Notice>
+          <Notice>{t("Vous ne pouvez plus écrire dans cette conversation.")}</Notice>
         ) : (
           <form onSubmit={submit} className="space-y-2">
             {(replyTo || editing || file) && (
               <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-1 text-sm">
                 <span className="min-w-0 flex-1 truncate">
-                  {editing ? "Modification du message" : replyTo ? `Réponse à : ${replyTo.content || replyTo.attachment_name}` : ""}
+                  {editing ? t("Modification du message") : replyTo ? t("Réponse à : {text}", { text: replyTo.content || replyTo.attachment_name || "" }) : ""}
                   {file && ` 📎 ${file.name}`}
                 </span>
-                <button type="button" aria-label="Annuler" className="p-1" onClick={() => { if (editing) setDraft(""); setEditing(null); setReplyTo(null); setFile(null); }}>
+                <button type="button" aria-label={t("Annuler")} className="p-1" onClick={() => { if (editing) setDraft(""); setEditing(null); setReplyTo(null); setFile(null); }}>
                   <X size={16} aria-hidden />
                 </button>
               </div>
             )}
             <div className="flex items-end gap-2">
               <input ref={picker} type="file" hidden accept={ATTACHMENT_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
-              <Button variant="ghost" aria-label="Joindre un fichier (10 Mo maximum)" disabled={!!editing} onClick={() => picker.current?.click()}>
+              <Button variant="ghost" aria-label={t("Joindre un fichier (10 Mo maximum)")} disabled={!!editing} onClick={() => picker.current?.click()}>
                 <Paperclip size={20} aria-hidden />
               </Button>
               <textarea
-                value={draft} rows={1} maxLength={4000} aria-label="Votre message" placeholder="Écrire un message"
+                value={draft} rows={1} maxLength={4000} aria-label={t("Votre message")} placeholder={t("Écrire un message")}
                 className={cn(inputClass, "max-h-32 resize-none")}
                 onChange={(e) => onType(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) void submit(e);
                 }}
               />
-              <Button type="submit" aria-label="Envoyer" disabled={!draft.trim() && !file}><Send size={18} aria-hidden /></Button>
+              <Button type="submit" aria-label={t("Envoyer")} disabled={!draft.trim() && !file}><Send size={18} aria-hidden /></Button>
             </div>
           </form>
         )}

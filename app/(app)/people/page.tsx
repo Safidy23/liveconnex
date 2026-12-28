@@ -6,10 +6,12 @@ import { buttonClass, Empty, inputClass } from "@/components/ui";
 import { cleanSearch, getRelations, SUMMARY } from "@/lib/relations";
 import { requireUser } from "@/lib/supabase/server";
 import type { ProfileSummary } from "@/types/database";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Trouver des personnes" };
+export const generateMetadata = async () => ({ title: (await getT())("Trouver des personnes") });
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const t = await getT();
   const q = cleanSearch((await searchParams).q ?? "");
   const { supabase, user } = await requireUser();
   const relations = await getRelations();
@@ -23,19 +25,19 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       .neq("id", user.id)
       .order("username")
       .limit(20);
-    if (error) throw new Error("Recherche impossible");
+    if (error) throw new Error(t("Recherche impossible"));
     results = data as ProfileSummary[];
   }
 
   return (
     <>
-      <PageHeader title="Trouver des personnes" />
+      <PageHeader title={t("Trouver des personnes")} />
       <form className="flex gap-2" role="search">
-        <input type="search" name="q" defaultValue={q} minLength={2} required enterKeyHint="search" placeholder="Nom ou nom d’utilisateur" aria-label="Rechercher une personne" className={inputClass} />
-        <button className={buttonClass("primary", "min-h-12")} aria-label="Rechercher"><Search size={20} aria-hidden /></button>
+        <input type="search" name="q" defaultValue={q} minLength={2} required enterKeyHint="search" placeholder={t("Nom ou nom d’utilisateur")} aria-label={t("Rechercher une personne")} className={inputClass} />
+        <button className={buttonClass("primary", "min-h-12")} aria-label={t("Rechercher")}><Search size={20} aria-hidden /></button>
       </form>
       {q.length < 2 ? (
-        <Empty title="Recherchez quelqu’un">Saisissez au moins 2 caractères.</Empty>
+        <Empty title={t("Recherchez quelqu’un")}>{t("Saisissez au moins 2 caractères.")}</Empty>
       ) : results.length ? (
         <ul className="space-y-2">
           {results.map((p) => (
@@ -45,7 +47,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           ))}
         </ul>
       ) : (
-        <Empty title="Aucun résultat">Essayez un autre nom.</Empty>
+        <Empty title={t("Aucun résultat")}>{t("Essayez un autre nom.")}</Empty>
       )}
     </>
   );

@@ -5,10 +5,12 @@ import { RelationActions } from "@/components/contacts/relation-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonClass, Empty } from "@/components/ui";
 import { getProfiles, getRelations } from "@/lib/relations";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Contacts" };
+export const generateMetadata = async () => ({ title: (await getT())("Contacts") });
 
 export default async function ContactsPage() {
+  const t = await getT();
   const relations = await getRelations();
   const { friendIds, incoming, outgoing, blockedIds } = relations;
   const profiles = await getProfiles([...friendIds, ...incoming.map((r) => r.sender_id), ...outgoing.map((r) => r.receiver_id), ...blockedIds]);
@@ -32,14 +34,14 @@ export default async function ContactsPage() {
 
   return (
     <>
-      <PageHeader title="Contacts">
-        <Link href="/people" className={buttonClass()}><UserRoundSearch size={18} aria-hidden /> Ajouter</Link>
+      <PageHeader title={t("Contacts")}>
+        <Link href="/people" className={buttonClass()}><UserRoundSearch size={18} aria-hidden />{" "}{t("Ajouter")}</Link>
       </PageHeader>
-      {section("Demandes reçues", incoming.map((r) => r.sender_id))}
-      {section("Mes contacts", friendIds, true)}
-      {section("Demandes envoyées", outgoing.map((r) => r.receiver_id))}
-      {section("Bloqués", blockedIds)}
-      {!friendIds.length && !incoming.length && !outgoing.length && <Empty title="Pas encore de contacts">Recherchez une personne pour l’ajouter.</Empty>}
+      {section(t("Demandes reçues"), incoming.map((r) => r.sender_id))}
+      {section(t("Mes contacts"), friendIds, true)}
+      {section(t("Demandes envoyées"), outgoing.map((r) => r.receiver_id))}
+      {section(t("Bloqués"), blockedIds)}
+      {!friendIds.length && !incoming.length && !outgoing.length && <Empty title={t("Pas encore de contacts")}>{t("Recherchez une personne pour l’ajouter.")}</Empty>}
     </>
   );
 }

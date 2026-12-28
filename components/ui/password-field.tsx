@@ -2,9 +2,11 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
+import { useT } from "@/lib/i18n/client";
 
 /** Champ mot de passe avec bouton « œil » pour afficher ou masquer la saisie. */
 export function PasswordField({ label, error, className, ...props }: Omit<ComponentProps<"input">, "type"> & { label: string; error?: string }) {
+  const t = useT();
   const id = useId();
   const [visible, setVisible] = useState(false);
   const Icon = visible ? EyeOff : Eye;
@@ -24,7 +26,7 @@ export function PasswordField({ label, error, className, ...props }: Omit<Compon
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+          aria-label={visible ? t("Masquer le mot de passe") : t("Afficher le mot de passe")}
           aria-pressed={visible}
           className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-xl text-fg-soft hover:text-fg"
         >
