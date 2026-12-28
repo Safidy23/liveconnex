@@ -3,6 +3,7 @@ import { MessageButton } from "@/components/contacts/message-button";
 import { RelationActions } from "@/components/contacts/relation-actions";
 import { RelationButton } from "@/components/contacts/relation-button";
 import { CopyProfileLink } from "@/components/profile/copy-profile-link";
+import { Cover } from "@/components/profile/cover";
 import { ReportForm } from "@/components/profile/report-form";
 import { Card } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -28,8 +29,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   const outgoing = relations.outgoing.find((r) => r.receiver_id === person.id);
 
   return (
-    <Card className="space-y-4 text-center">
-      <Avatar name={person.display_name} path={person.avatar_path} size={96} />
+    <Card className="overflow-hidden p-0! text-center">
+      <Cover path={person.cover_path} />
+      <div className="space-y-4 p-4 pt-0">
+      <div className="relative mx-auto -mt-14 w-fit rounded-full border-4 border-surface bg-surface">
+        <Avatar name={person.display_name} path={person.avatar_path} size={104} />
+      </div>
       <div>
         <h1 className="text-xl font-bold">{person.display_name}</h1>
         <p className="text-fg-soft">@{person.username}</p>
@@ -52,6 +57,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
       )}
       <CopyProfileLink username={person.username} />
       <ReportForm target={person.id} />
+      </div>
     </Card>
   );
 }

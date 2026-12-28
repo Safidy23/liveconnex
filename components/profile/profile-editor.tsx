@@ -14,6 +14,7 @@ import { AVATAR_TYPES, checkFile, MAX_AVATAR, username as usernameSchema } from 
 import type { FormState } from "@/types/forms";
 import type { Profile } from "@/types/database";
 import { useT } from "@/lib/i18n/client";
+import { Cover } from "./cover";
 
 const MAX_SOURCE = 15 * 1024 * 1024;
 type Stats = { contacts: number; files: number };
@@ -136,7 +137,7 @@ export function ProfileEditor({ profile, stats, since }: { profile: Profile; sta
   return (
     <>
       <Card className="overflow-hidden p-0!">
-        <div className="h-28 bg-gradient-to-br from-[#b92f08] to-[#ff8a1f] sm:h-36" />
+        <Cover path={profile.cover_path} userId={profile.id} />
         <div className="px-4 pb-4 text-center">
           <div className="relative mx-auto -mt-14 w-28">
             <span className="block rounded-full border-4 border-surface bg-surface">

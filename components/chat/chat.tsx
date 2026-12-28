@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Phone, Reply, Search, Send, Smile, Video, X } from "lucide-react";
+import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
@@ -9,7 +9,7 @@ import { useOnline } from "@/hooks/use-online";
 import { usePresence } from "@/hooks/use-presence";
 import { createClient } from "@/lib/supabase/client";
 import { ATTACHMENT_TYPES, checkFile, MAX_ATTACHMENT, messageSchema } from "@/lib/validations";
-import type { ConversationSummary, Message } from "@/types/database";
+import type { ConversationSummary, Message, ProfileSummary } from "@/types/database";
 import { Attachment } from "./attachment";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
@@ -37,7 +37,15 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-export function Chat({ userId, conversation, canPost }: { userId: string; conversation: ConversationSummary; canPost: boolean }) {
+export function Chat({ userId, conversation, canPost, members }: {
+  userId: string;
+  conversation: ConversationSummary;
+  canPost: boolean;
+  /** Renseigné pour un groupe. */
+  members?: ProfileSummary[];
+}) {
+  const group = !!members;
+  const people = new Map(members?.map((m) => [m.id, m]));
   const t = useT();
   const locale = useLocale();
   const call = useCall();
@@ -97,10 +105,13 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       if (s !== "ready") setHasMore(data.length === PAGE);
       return "ready";
     });
-    const other = await supabase
-      .from("conversation_members").select("shared_read_at")
-      .eq("conversation_id", id).eq("user_id", conversation.other_id).maybeSingle();
-    setSeenAt(other.data?.shared_read_at ?? null);
+    // Pas d'accusé « vu » dans les groupes.
+    if (conversation.other_id) {
+      const other = await supabase
+        .from("conversation_members").select("shared_read_at")
+        .eq("conversation_id", id).eq("user_id", conversation.other_id).maybeSingle();
+      setSeenAt(other.data?.shared_read_at ?? null);
+    }
     markRead();
     void loadReactions();
   }, [supabase, id, conversation.other_id, add, markRead, loadReactions]);
@@ -118,7 +129,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter }, ({ new: row }) => add([row as Message]))
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversation_members", filter }, ({ new: row }) => {
-        if (row.user_id !== userId) setSeenAt(row.shared_read_at);
+        if (row.user_id === conversation.other_id) setSeenAt(row.shared_read_at);
       })
       .subscribe((s) => {
         setConnected(s === "SUBSCRIBED");
@@ -150,7 +161,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       void supabase.removeChannel(changes);
       void supabase.removeChannel(broadcast);
     };
-  }, [supabase, id, userId, add, loadLatest, loadReactions, markRead]);
+  }, [supabase, id, userId, conversation.other_id, add, loadLatest, loadReactions, markRead]);
 
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
@@ -311,12 +322,16 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b border-line bg-surface px-3 py-2">
         <Link href="/messages" aria-label={t("Retour aux conversations")} className="p-2"><ArrowLeft aria-hidden /></Link>
-        <Avatar name={conversation.display_name} path={conversation.avatar_path} online={otherOnline} />
-        <Link href={`/u/${conversation.username}`} className="min-w-0 flex-1">
+        {group ? (
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand to-accent text-white"><UsersRound size={20} aria-hidden /></span>
+        ) : (
+          <Avatar name={conversation.display_name} path={conversation.avatar_path} online={otherOnline} />
+        )}
+        <Link href={group ? `/groups/${id}` : `/u/${conversation.username}`} className="min-w-0 flex-1">
           <h1 className="truncate font-bold">{conversation.display_name}</h1>
-          <p className="text-xs text-fg-soft" aria-live="polite">{typing ? t("écrit…") : otherOnline ? t("en ligne") : `@${conversation.username}`}</p>
+          <p className="text-xs text-fg-soft" aria-live="polite">{typing ? t("écrit…") : group ? t("{count} membres", { count: people.size }) : otherOnline ? t("en ligne") : `@${conversation.username}`}</p>
         </Link>
-        {canPost && (["audio", "video"] as const).map((kind) => (
+        {canPost && !group && (["audio", "video"] as const).map((kind) => (
           <Button key={kind} variant="ghost" className="w-11 px-0! text-brand!" aria-label={t(kind === "audio" ? "Appel vocal" : "Appel vidéo")}
             onClick={() => call(kind, { id: conversation.other_id, display_name: conversation.display_name, avatar_path: conversation.avatar_path }, id)}>
             {kind === "audio" ? <Phone size={20} aria-hidden /> : <Video size={20} aria-hidden />}
@@ -367,6 +382,9 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
           const mineReaction = reactions?.find((r) => r.message_id === m.id && r.user_id === userId)?.emoji;
           const shown = m.deleted_at ? [] : (reactions ?? []).filter((r) => r.message_id === m.id);
           const toggle = () => setSelected(open ? null : m.id);
+          const author = group ? people.get(m.sender_id) : conversation;
+          const authorName = author?.display_name ?? t("Membre");
+          const first = newDay || !previous || previous.sender_id !== m.sender_id;
           return (
             <article key={m.id} className={cn("flex flex-col", mine ? "items-end" : "items-start", last ? "pb-2" : "pb-0.5")}>
               {newDay && <p className="w-full py-3 text-center text-xs font-semibold text-fg-soft first-letter:uppercase">{day(m.created_at)}</p>}
@@ -379,8 +397,9 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
                   ))}
                 </div>
               )}
+              {group && !mine && first && <p className="px-10 pb-0.5 text-xs font-semibold text-fg-soft">{authorName}</p>}
               <div className={cn("group flex max-w-full items-end gap-2", mine && "flex-row-reverse")}>
-                {!mine && <span className="w-7 shrink-0">{last && <Avatar name={conversation.display_name} path={conversation.avatar_path} size={28} />}</span>}
+                {!mine && <span className="w-7 shrink-0">{last && <Avatar name={authorName} path={author?.avatar_path} size={28} />}</span>}
                 <div
                   onClick={(e) => usable && !(e.target as HTMLElement).closest("a, audio, video") && toggle()}
                   className={cn("max-w-[75vw] rounded-3xl px-4 py-2 sm:max-w-md", mine ? "bg-brand text-on-brand" : "bg-muted", shown.length > 0 && "mb-2")}

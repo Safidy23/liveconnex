@@ -233,6 +233,42 @@ describe("invitation avec message", () => {
   });
 });
 
+describe("groupes", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000010${n}`);
+  const [G, H, I] = ids;
+
+  it("création avec des contacts, accès par clé, retrait et départ", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `membre${i}` }]);
+    await as(G, "insert into friend_requests (receiver_id) values ($1)", [H]);
+    const [{ id: request }] = await as<{ id: string }>(H, "select id from friend_requests");
+    await as(H, "select accept_friend_request($1)", [request]);
+
+    // I n'est pas un contact de G : il n'est pas ajouté d'office.
+    const [{ group }] = await as<{ group: string }>(G, "select create_group('Famille', $1) as group", [[H, I]]);
+    expect(await as(G, "select user_id from conversation_members where conversation_id = $1", [group])).toHaveLength(2);
+    expect(await as(I, "select * from group_keys")).toHaveLength(0);
+    expect((await as<{ id: string | null }>(I, "select join_group('FAUSSECLE') as id"))[0].id).toBeNull();
+    await expect(as(I, "insert into messages (conversation_id, content) values ($1, 'intrus')", [group])).rejects.toThrow("row-level security");
+
+    const [{ key }] = await as<{ key: string }>(G, "select key from group_keys where conversation_id = $1", [group]);
+    await as(I, "select join_group($1)", [key.toLowerCase()]);
+    await as(I, "insert into messages (conversation_id, content) values ($1, 'bonjour')", [group]);
+    expect(await as(H, "select content from messages where conversation_id = $1", [group])).toEqual([{ content: "bonjour" }]);
+    expect((await as<{ members: number }>(H, "select * from list_groups()"))[0]).toMatchObject({ name: "Famille" });
+
+    await expect(as(H, "select remove_group_member($1, $2)", [group, I])).rejects.toThrow("not_allowed");
+    await as(G, "select remove_group_member($1, $2)", [group, I]);
+    expect((await as<{ id: string | null }>(I, "select join_group($1) as id", [key]))[0].id).toBeNull();
+    expect(await as(I, "select * from messages")).toHaveLength(0);
+
+    await as(G, "select leave_group($1)", [group]);
+    expect(await as(H, "select role from conversation_members where conversation_id = $1", [group])).toEqual([{ role: "owner" }]);
+    await as(H, "select leave_group($1)", [group]);
+    expect((await db.query("select * from conversations where id = $1", [group])).rows).toHaveLength(0);
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

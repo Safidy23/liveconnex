@@ -100,9 +100,14 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   if (!admin) return { error: "Suppression indisponible : SUPABASE_SERVICE_ROLE_KEY n'est pas configurée sur le serveur." };
 
   // Fichiers : avatars et pièces jointes des conversations (supprimées pour les deux participants).
-  const { data: memberships } = await admin.from("conversation_members").select("conversation_id").eq("user_id", user.id);
+  const { data: memberships } = await admin.from("conversation_members").select("conversation_id, conversations(type)").eq("user_id", user.id);
   const folders = [{ bucket: "avatars", prefix: user.id }, { bucket: "post-media", prefix: user.id }, { bucket: "story-media", prefix: user.id }];
-  for (const { conversation_id } of memberships ?? []) {
+  for (const { conversation_id, conversations } of memberships ?? []) {
+    // Dans un groupe, seuls mes propres fichiers sont supprimés.
+    if ((conversations as unknown as { type: string } | null)?.type === "group") {
+      folders.push({ bucket: "message-attachments", prefix: `${conversation_id}/${user.id}` });
+      continue;
+    }
     const { data: senders } = await admin.storage.from("message-attachments").list(conversation_id);
     for (const sender of senders ?? []) folders.push({ bucket: "message-attachments", prefix: `${conversation_id}/${sender.name}` });
   }

@@ -3,19 +3,26 @@ import Link from "next/link";
 import { Messenger } from "@/components/chat/messenger";
 import { PageHeader } from "@/components/layout/page-header";
 import { listConversations } from "@/lib/conversations";
+import { listGroups } from "@/lib/groups";
 import { getProfiles, getRelations } from "@/lib/relations";
 import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = async () => ({ title: (await getT())("Messages") });
 
-export default async function MessagesPage() {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ tab?: string; key?: string }> }) {
   const t = await getT();
-  const [conversations, relations] = await Promise.all([listConversations(), getRelations()]);
-  const profiles = await getProfiles(relations.friendIds.slice(0, 40));
+  const params = await searchParams;
+  const key = (params.key ?? "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 20).toUpperCase();
+  const [direct, groups, relations] = await Promise.all([listConversations(), listGroups(), getRelations()]);
+  const profiles = await getProfiles(relations.friendIds);
+  const conversations = [
+    ...direct,
+    ...groups.map((g) => ({ ...g, other_id: "", username: "", display_name: g.name, avatar_path: null, group: true })),
+  ].sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at));
   return (
     <>
       <PageHeader title={t("Messages")} />
-      <Messenger conversations={conversations} friends={[...profiles.values()]} />
+      <Messenger conversations={conversations} friends={[...profiles.values()]} initial={params.tab === "groups" ? "groups" : "all"} accessKey={key} />
       <Link href="/messages/new" aria-label={t("Nouveau message")} className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] grid size-14 place-items-center rounded-2xl bg-brand text-on-brand shadow-lg active:scale-95 md:right-8 md:bottom-8">
         <MessageSquarePlus aria-hidden />
       </Link>

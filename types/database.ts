@@ -4,6 +4,7 @@ export type Profile = {
   display_name: string;
   bio: string;
   avatar_path: string | null;
+  cover_path?: string | null;
   show_presence: boolean;
   read_receipts: boolean;
   notify_messages: boolean;
