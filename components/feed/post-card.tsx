@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ago, AUTHOR, EMOJIS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { ShareButton } from "./share-button";
 
 type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
 
@@ -117,7 +118,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
         {reactions.length > 0 && (
           <p className="px-4 pt-2 text-sm text-fg-soft">{[...new Set(reactions.map((r) => r.emoji))].join("")} {reactions.length}</p>
         )}
-        <div className="relative mt-2 grid grid-cols-2 border-t border-line">
+        <div className="relative mt-2 grid grid-cols-3 border-t border-line">
           {picking && (
             <div role="group" aria-label={t("Réactions")} className="absolute bottom-full left-2 mb-1 flex rounded-full border border-line bg-surface p-1 shadow-lg">
               {EMOJIS.map((e) => (
@@ -131,6 +132,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
           <button type="button" aria-expanded={comments !== null} onClick={() => void toggleComments()} className="flex min-h-12 items-center justify-center gap-2 text-sm font-semibold text-fg-soft">
             <MessageCircle size={18} aria-hidden />{" "}{t("Commenter")}{count > 0 && ` (${count})`}
           </button>
+          <ShareButton postId={post.id} userId={me.id} />
         </div>
         {error && <div className="px-4 pb-3"><Notice kind="error">{error}</Notice></div>}
         {comments && (

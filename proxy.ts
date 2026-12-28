@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isConfigured, publicEnv } from "@/lib/env";
 
-const PRIVATE = ["/feed", "/messages", "/contacts", "/notifications", "/profile", "/settings", "/u", "/reset-password", "/library", "/people"];
+const PRIVATE = ["/feed", "/messages", "/contacts", "/notifications", "/profile", "/settings", "/u", "/reset-password", "/library", "/people", "/posts"];
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;

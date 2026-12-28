@@ -27,6 +27,13 @@ const TOOL = "w-11 shrink-0 px-0!";
 
 type Reaction = { message_id: string; user_id: string; emoji: string };
 
+function Linked({ text }: { text: string }) {
+  // Les morceaux d'indice impair sont les adresses capturées.
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline">{part}</a> : part,
+  );
+}
+
 export function Chat({ userId, conversation, canPost }: { userId: string; conversation: ConversationSummary; canPost: boolean }) {
   const t = useT();
   const locale = useLocale();
@@ -371,7 +378,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
                     <>
                       {m.attachment_path && <Attachment message={m} />}
                       {m.file && !m.attachment_path && <p className="text-sm">📎 {m.attachment_name}</p>}
-                      {m.content && <p className="break-words whitespace-pre-wrap">{m.content}</p>}
+                      {m.content && <p className="break-words whitespace-pre-wrap"><Linked text={m.content} /></p>}
                     </>
                   )}
                   {shown.length > 0 && (
