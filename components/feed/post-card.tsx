@@ -1,9 +1,9 @@
 "use client";
 
-import { Globe, MessageCircle, SmilePlus, Trash2, Users } from "lucide-react";
+import { Globe, MessageCircle, MoreHorizontal, Pencil, SmilePlus, Trash2, Users } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Card, cn, inputClass, Notice } from "@/components/ui";
+import { useRef, useState } from "react";
+import { Button, Card, cn, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
 import { ago, AUTHOR, EMOJIS, type Post } from "./types";
@@ -12,6 +12,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { ShareButton } from "./share-button";
 import { useLive } from "@/hooks/use-live";
 import { FEELINGS } from "@/lib/feelings";
+
+const MENU = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
 type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
 
@@ -25,10 +27,17 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  // Nouvelle version reçue en direct : les compteurs suivent.
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [text, setText] = useState(post.content);
+  const [visibility, setVisibility] = useState(post.visibility);
+  const [edit, setEdit] = useState<{ content: string; visibility: Post["visibility"] } | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Nouvelle version reçue en direct : le texte et les compteurs suivent.
   const [source, setSource] = useState(post);
   if (source !== post) {
     setSource(post);
+    setText(post.content);
+    setVisibility(post.visibility);
     setReactions(post.post_reactions);
     setCount(post.post_comments[0]?.count ?? 0);
   }
@@ -91,6 +100,20 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     setCount((n) => n - 1);
   }
 
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!edit || saving) return;
+    const next = { content: edit.content.trim(), visibility: edit.visibility };
+    setSaving(true);
+    const { error } = await createClient().from("posts").update(next).eq("id", post.id).select("id").single();
+    setSaving(false);
+    if (error) return setError(t("Modification impossible."));
+    setText(next.content);
+    setVisibility(next.visibility);
+    setEdit(null);
+    setError("");
+  }
+
   async function remove() {
     if (!window.confirm(t("Supprimer cette publication ?"))) return;
     const supabase = createClient();
@@ -100,13 +123,13 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     onDeleted();
   }
 
-  const Visibility = post.visibility === "public" ? Globe : Users;
+  const Visibility = visibility === "public" ? Globe : Users;
   const name = post.author?.display_name ?? t("Membre");
   const feeling = post.feeling ? FEELINGS[post.feeling] : undefined;
   const tagged = (post.post_tags ?? []).flatMap((tag) => tag.user ?? []);
 
   return (
-    <Card className="overflow-hidden p-0!">
+    <Card className="p-0!">
       <article>
         <header className="flex items-center gap-3 p-4 pb-2">
           <Avatar name={name} path={post.author?.avatar_path} size={44} />
@@ -127,16 +150,40 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
             )}
             <p className="flex items-center gap-1 text-xs text-fg-soft">
               <span suppressHydrationWarning>{ago(post.created_at, locale)}</span> ·
-              <Visibility size={12} aria-label={post.visibility === "public" ? t("Tous les membres") : t("Contacts")} />
+              <Visibility size={12} aria-label={visibility === "public" ? t("Tous les membres") : t("Contacts")} />
             </p>
           </div>
           {own && (
-            <button type="button" aria-label={t("Supprimer la publication")} onClick={() => void remove()} className="grid size-11 place-items-center rounded-full text-fg-soft hover:bg-muted">
-              <Trash2 size={18} aria-hidden />
-            </button>
+            <details ref={menu} className="relative self-start">
+              <summary aria-label={t("Plus d’actions")} className="grid size-11 cursor-pointer list-none place-items-center rounded-full text-fg-soft hover:bg-muted [&::-webkit-details-marker]:hidden">
+                <MoreHorizontal size={20} aria-hidden />
+              </summary>
+              <div className="absolute right-0 z-20 mt-1 w-60 rounded-xl border border-line bg-surface p-1 shadow-lg">
+                <button type="button" className={MENU} onClick={() => { menu.current!.open = false; setEdit({ content: text, visibility }); }}>
+                  <Pencil size={18} aria-hidden />{t("Modifier la publication")}
+                </button>
+                <button type="button" className={cn(MENU, "text-danger")} onClick={() => { menu.current!.open = false; void remove(); }}>
+                  <Trash2 size={18} aria-hidden />{t("Supprimer la publication")}
+                </button>
+              </div>
+            </details>
           )}
         </header>
-        {post.content && <p className="px-4 pb-3 break-words whitespace-pre-wrap">{post.content}</p>}
+        {edit ? (
+          <form onSubmit={save} className="space-y-2 px-4 pb-3">
+            <textarea autoFocus value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} maxLength={2000} rows={3} aria-label={t("Modifier la publication")} className={inputClass} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" aria-label={t("Changer la visibilité")} onClick={() => setEdit({ ...edit, visibility: edit.visibility === "friends" ? "public" : "friends" })}>
+                {edit.visibility === "friends" ? <><Users size={18} aria-hidden />{" "}{t("Contacts")}</> : <><Globe size={18} aria-hidden />{" "}{t("Tous les membres")}</>}
+              </Button>
+              <Button variant="secondary" className="ml-auto" onClick={() => { setEdit(null); setError(""); }}>{t("Annuler")}</Button>
+              {/* Sans photo, le texte ne peut pas être vide. */}
+              <Button type="submit" disabled={saving || (!edit.content.trim() && !post.image_path)}>{t("Enregistrer")}</Button>
+            </div>
+          </form>
+        ) : (
+          text && <p className="px-4 pb-3 break-words whitespace-pre-wrap">{text}</p>
+        )}
         {post.image_path && (image
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={image} alt={t("Photo publiée par {name}", { name })} className="max-h-[32rem] w-full object-cover" />
