@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { PasswordField } from "./password-field";
 
 export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -24,6 +25,7 @@ export function Button({ variant, className, ...props }: ComponentProps<"button"
 export const inputClass = "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base text-fg placeholder:text-fg-soft";
 
 export function Field({ label, error, ...props }: ComponentProps<"input"> & { label: string; error?: string }) {
+  if (props.type === "password") return <PasswordField {...props} label={label} error={error} className={inputClass} />;
   return (
     <label className="block space-y-1 text-sm font-medium">
       <span>{label}</span>

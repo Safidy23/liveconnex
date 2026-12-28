@@ -14,3 +14,16 @@ test("les pages privées redirigent vers la connexion", async ({ page }) => {
     await expect(page).toHaveURL(/\/login$/);
   }
 });
+
+test("l'œil affiche puis masque le mot de passe", async ({ page }) => {
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  const input = page.getByLabel("Mot de passe", { exact: true });
+  await input.fill("secret-123");
+  await expect(input).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Afficher le mot de passe" }).click();
+  await expect(input).toHaveAttribute("type", "text");
+  await expect(input).toHaveValue("secret-123");
+  await page.getByRole("button", { name: "Masquer le mot de passe" }).click();
+  await expect(input).toHaveAttribute("type", "password");
+});
