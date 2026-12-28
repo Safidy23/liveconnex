@@ -122,6 +122,18 @@ describe("messagerie", () => {
   });
 });
 
+describe("réactions aux messages", () => {
+  it("réservées aux membres, sans usurpation", async () => {
+    const [{ id }] = await as<{ id: string }>(A, "insert into messages (conversation_id, content) values ($1, 'à aimer') returning id", [conv]);
+    await as(B, "insert into message_reactions (message_id, emoji) values ($1, '👍')", [id]);
+    expect(await as(A, "select emoji from message_reactions")).toEqual([{ emoji: "👍" }]);
+    expect(await as(C, "select * from message_reactions")).toHaveLength(0);
+    await expect(as(C, "insert into message_reactions (message_id, emoji) values ($1, '👍')", [id])).rejects.toThrow("row-level security");
+    await as(A, "delete from message_reactions");
+    expect(await as(B, "select * from message_reactions")).toHaveLength(1);
+  });
+});
+
 describe("profils, notifications, fichiers, canaux", () => {
   it("on ne modifie que son profil", async () => {
     await as(C, "update profiles set bio = 'pirate' where id = $1", [A]);

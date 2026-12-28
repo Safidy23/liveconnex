@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, Check, CheckCheck, Clock, Paperclip, Reply, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Reply, Search, Send, Smile, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
 import { useOnline } from "@/hooks/use-online";
@@ -13,13 +13,30 @@ import type { ConversationSummary, Message } from "@/types/database";
 import { Attachment } from "./attachment";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { formatDate } from "@/lib/i18n";
+import { VoiceRecorder, voiceType } from "./voice-recorder";
 
 const PAGE = 30;
 const EDIT_WINDOW = 15 * 60 * 1000;
+const GROUP_WINDOW = 5 * 60 * 1000;
+const REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
+const EMOJIS = ["😀", "😂", "😍", "🥰", "😘", "😎", "🤔", "😴", "😢", "😭", "😡", "🥳", "👍", "👎", "👏", "🙏", "💪", "👋", "❤️", "💔", "🔥", "🎉", "✨", "💯"];
+
+const TOOL = "w-11 shrink-0 px-0!";
+
+type Reaction = { message_id: string; user_id: string; emoji: string };
 
 export function Chat({ userId, conversation, canPost }: { userId: string; conversation: ConversationSummary; canPost: boolean }) {
   const t = useT();
+  const locale = useLocale();
+  // null : table absente, les réactions sont masquées.
+  const [reactions, setReactions] = useState<Reaction[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [emojis, setEmojis] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const canRecord = useSyncExternalStore(() => () => {}, () => !!voiceType() && !!navigator.mediaDevices, () => false);
+  const photos = useRef<HTMLInputElement>(null);
   const [supabase] = useState(createClient);
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -51,6 +68,13 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
     if (document.visibilityState === "visible") void supabase.rpc("mark_conversation_read", { conversation: id }).then();
   }, [supabase, id]);
 
+  const loadReactions = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("message_reactions").select("message_id, user_id, emoji, messages!inner(conversation_id)")
+      .eq("messages.conversation_id", id);
+    if (!error) setReactions(data as Reaction[]);
+  }, [supabase, id]);
+
   // Derniers messages : au chargement et à chaque reconnexion (comble les trous).
   const loadLatest = useCallback(async () => {
     const { data, error } = await supabase
@@ -67,7 +91,8 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       .eq("conversation_id", id).eq("user_id", conversation.other_id).maybeSingle();
     setSeenAt(other.data?.shared_read_at ?? null);
     markRead();
-  }, [supabase, id, conversation.other_id, add, markRead]);
+    void loadReactions();
+  }, [supabase, id, conversation.other_id, add, markRead, loadReactions]);
 
   useEffect(() => {
     const filter = `conversation_id=eq.${id}`;
@@ -97,6 +122,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
         clearTimeout(timer);
         timer = setTimeout(() => setTyping(false), 3000);
       })
+      .on("broadcast", { event: "reaction" }, () => void loadReactions())
       .subscribe();
     typingChannel.current = broadcast;
 
@@ -113,7 +139,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
       void supabase.removeChannel(changes);
       void supabase.removeChannel(broadcast);
     };
-  }, [supabase, id, userId, add, loadLatest, markRead]);
+  }, [supabase, id, userId, add, loadLatest, loadReactions, markRead]);
 
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
@@ -210,6 +236,28 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
     add([data as Message]);
   }
 
+  async function react(message: Message, emoji: string) {
+    const mine = reactions?.find((r) => r.message_id === message.id && r.user_id === userId);
+    setSelected(null);
+    const removed = mine ? await supabase.from("message_reactions").delete().eq("message_id", message.id).eq("user_id", userId) : null;
+    const added = mine?.emoji === emoji ? null : await supabase.from("message_reactions").insert({ message_id: message.id, emoji });
+    if (removed?.error || added?.error) setError(t("Action impossible."));
+    await loadReactions();
+    void typingChannel.current?.send({ type: "broadcast", event: "reaction", payload: {} });
+  }
+
+  /** Envoi direct (« 👍 » rapide ou message vocal). */
+  function sendNow(content: string, attached?: File) {
+    setError("");
+    void deliver({
+      id: newId(), conversation_id: id, sender_id: userId, content, reply_to: replyTo?.id ?? null,
+      attachment_path: null, attachment_name: attached?.name ?? null, attachment_type: attached?.type ?? null,
+      attachment_size: attached?.size ?? null, created_at: new Date().toISOString(), edited_at: null, deleted_at: null,
+      file: attached,
+    });
+    setReplyTo(null);
+  }
+
   async function pick(chosen: File) {
     const problem = await checkFile(chosen, ATTACHMENT_TYPES, MAX_ATTACHMENT);
     setError(problem ? t(problem) : "");
@@ -236,6 +284,9 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
   }
 
   const byId = new Map(messages.map((m) => [m.id, m]));
+  const day = (date: string) => formatDate(locale, date, "full");
+  const time = (date: string) => new Date(date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const lastSeen = seenAt === null ? undefined : [...messages].reverse().find((m) => m.sender_id === userId && !m.state && Date.parse(seenAt) >= Date.parse(m.created_at))?.id;
 
   return (
     <div className="flex h-dvh flex-col">
@@ -268,7 +319,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
         <p role="status" className="bg-muted px-3 py-1 text-center text-xs">{t("Reconnexion au temps réel…")}</p>
       )}
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-3" role="log" aria-label={t("Messages")}>
+      <div className="flex-1 overflow-y-auto p-3" role="log" aria-label={t("Messages")}>
         {status === "loading" && <p role="status" className="text-center text-fg-soft">{t("Chargement…")}</p>}
         {status === "error" && (
           <div className="space-y-2 text-center">
@@ -278,49 +329,93 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
         )}
         {status === "ready" && !messages.length && <Empty title={t("Aucun message")}>{t("Dites bonjour !")}</Empty>}
         {hasMore && <div className="text-center"><Button variant="ghost" onClick={() => void loadOlder()}>{t("Messages précédents")}</Button></div>}
-        {messages.map((m) => {
+        {messages.map((m, index) => {
           const mine = m.sender_id === userId;
           const quoted = m.reply_to ? byId.get(m.reply_to) : null;
-          const seen = mine && !m.state && seenAt !== null && Date.parse(seenAt) >= Date.parse(m.created_at);
+          const previous = messages[index - 1];
+          const next = messages[index + 1];
+          const newDay = !previous || day(previous.created_at) !== day(m.created_at);
+          // Dernier d'une série du même auteur : avatar et heure.
+          const last = !next || next.sender_id !== m.sender_id || Date.parse(next.created_at) - Date.parse(m.created_at) > GROUP_WINDOW;
+          const open = selected === m.id;
+          const usable = !m.deleted_at && !m.state;
+          const mineReaction = reactions?.find((r) => r.message_id === m.id && r.user_id === userId)?.emoji;
+          const shown = m.deleted_at ? [] : (reactions ?? []).filter((r) => r.message_id === m.id);
+          const toggle = () => setSelected(open ? null : m.id);
           return (
-            <article key={m.id} className={cn("flex flex-col", mine ? "items-end" : "items-start")}>
-              <div className={cn("max-w-[85%] rounded-2xl px-3 py-2 sm:max-w-[70%]", mine ? "rounded-br-sm bg-brand text-on-brand" : "rounded-bl-sm border border-line bg-surface")}>
-                {m.reply_to && !m.deleted_at && (
-                  <p className="mb-1 line-clamp-2 border-l-2 border-current pl-2 text-xs opacity-80">
-                    {quoted ? quoted.deleted_at ? t("Message supprimé") : quoted.content || quoted.attachment_name : t("Réponse à un message plus ancien")}
-                  </p>
+            <article key={m.id} className={cn("flex flex-col", mine ? "items-end" : "items-start", last ? "pb-2" : "pb-0.5")}>
+              {newDay && <p className="w-full py-3 text-center text-xs font-semibold text-fg-soft first-letter:uppercase">{day(m.created_at)}</p>}
+              {open && usable && reactions && canPost && (
+                <div role="group" aria-label={t("Réagir")} className="mb-1 flex gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-lg">
+                  {REACTIONS.map((emoji) => (
+                    <button key={emoji} type="button" aria-pressed={mineReaction === emoji} onClick={() => void react(m, emoji)} className={cn("grid size-10 place-items-center rounded-full text-2xl transition active:scale-125", mineReaction === emoji && "bg-brand/12")}>
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={cn("group flex max-w-full items-end gap-2", mine && "flex-row-reverse")}>
+                {!mine && <span className="w-7 shrink-0">{last && <Avatar name={conversation.display_name} path={conversation.avatar_path} size={28} />}</span>}
+                <div
+                  onClick={(e) => usable && !(e.target as HTMLElement).closest("a, audio, video") && toggle()}
+                  className={cn("max-w-[75vw] rounded-3xl px-4 py-2 sm:max-w-md", mine ? "bg-brand text-on-brand" : "bg-muted", shown.length > 0 && "mb-2")}
+                >
+                  {m.reply_to && !m.deleted_at && (
+                    <p className="mb-1 line-clamp-2 border-l-2 border-current pl-2 text-xs opacity-80">
+                      {quoted ? quoted.deleted_at ? t("Message supprimé") : quoted.content || quoted.attachment_name : t("Réponse à un message plus ancien")}
+                    </p>
+                  )}
+                  {m.deleted_at ? (
+                    <p className="italic opacity-80">{t("Message supprimé")}</p>
+                  ) : (
+                    <>
+                      {m.attachment_path && <Attachment message={m} />}
+                      {m.file && !m.attachment_path && <p className="text-sm">📎 {m.attachment_name}</p>}
+                      {m.content && <p className="break-words whitespace-pre-wrap">{m.content}</p>}
+                    </>
+                  )}
+                  {shown.length > 0 && (
+                    <p className="-mb-4 flex justify-end">
+                      <span className="rounded-full border border-line bg-surface px-1.5 text-sm text-fg shadow">
+                        {[...new Set(shown.map((r) => r.emoji))].join("")}{shown.length > 1 && " " + shown.length}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                {usable && (
+                  <button type="button" aria-label={t("Actions du message")} aria-expanded={open} onClick={toggle} className="grid size-8 shrink-0 place-items-center self-center rounded-full text-fg-soft opacity-40 hover:bg-muted focus:opacity-100 group-hover:opacity-100">
+                    <MoreHorizontal size={16} aria-hidden />
+                  </button>
                 )}
-                {m.deleted_at ? (
-                  <p className="italic opacity-80">{t("Message supprimé")}</p>
-                ) : (
-                  <>
-                    {m.attachment_path && <Attachment message={m} />}
-                    {m.file && !m.attachment_path && <p className="text-sm">📎 {m.attachment_name}</p>}
-                    {m.content && <p className="break-words whitespace-pre-wrap">{m.content}</p>}
-                  </>
-                )}
-                <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] opacity-80">
-                  {m.edited_at && !m.deleted_at && t(t("modifié · "))}
-                  <time dateTime={m.created_at}>{new Date(m.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</time>
-                  {mine && (m.state === "sending" ? <Clock size={12} aria-label={t("Envoi en cours")} /> : seen ? <CheckCheck size={14} aria-label={t("Vu")} /> : !m.state && <Check size={14} aria-label={t("Envoyé")} />)}
-                </p>
               </div>
-              {m.state === "failed" ? (
+              {(open || last) && (
+                <p className="mt-0.5 flex items-center gap-1 px-9 text-[11px] text-fg-soft">
+                  {m.edited_at && !m.deleted_at && t("modifié · ")}
+                  <time dateTime={m.created_at}>{time(m.created_at)}</time>
+                  {mine && m.state === "sending" && <Clock size={12} aria-label={t("Envoi en cours")} />}
+                  {mine && !m.state && next === undefined && m.id !== lastSeen && <span>· {t("Envoyé")}</span>}
+                </p>
+              )}
+              {m.id === lastSeen && (
+                <span className="mt-0.5 flex items-center gap-1 text-[11px] text-fg-soft">
+                  {t("Vu")} <Avatar name={conversation.display_name} path={conversation.avatar_path} size={16} />
+                </span>
+              )}
+              {m.state === "failed" && (
                 <button type="button" className="text-xs text-danger underline" onClick={() => void deliver(m)}>{t("Non envoyé — réessayer")}</button>
-              ) : (
-                !m.deleted_at && !m.state && (
-                  <div className="flex gap-4 px-1 text-xs text-fg-soft [&>button]:min-h-9">
-                    {canPost && (
-                      <button type="button" className="inline-flex items-center gap-1 py-1" onClick={() => { setReplyTo(m); setEditing(null); }}>
-                        <Reply size={12} aria-hidden />{" "}{t("Répondre")}
-                      </button>
-                    )}
-                    {mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
-                      <button type="button" className="py-1" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); }}>{t("Modifier")}</button>
-                    )}
-                    {mine && <button type="button" className="py-1" onClick={() => void remove(m)}>{t("Supprimer")}</button>}
-                  </div>
-                )
+              )}
+              {open && usable && (
+                <div className="flex gap-4 px-9 text-sm font-semibold text-fg-soft [&>button]:min-h-10">
+                  {canPost && (
+                    <button type="button" className="inline-flex items-center gap-1" onClick={() => { setReplyTo(m); setEditing(null); setSelected(null); }}>
+                      <Reply size={14} aria-hidden />{t("Répondre")}
+                    </button>
+                  )}
+                  {mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
+                    <button type="button" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); setSelected(null); }}>{t("Modifier")}</button>
+                  )}
+                  {mine && <button type="button" className="text-danger" onClick={() => void remove(m)}>{t("Supprimer")}</button>}
+                </div>
               )}
             </article>
           );
@@ -345,21 +440,56 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
                 </button>
               </div>
             )}
-            <div className="flex items-end gap-2">
-              <input ref={picker} type="file" hidden accept={ATTACHMENT_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
-              <Button variant="ghost" aria-label={t("Joindre un fichier (10 Mo maximum)")} disabled={!!editing} onClick={() => picker.current?.click()}>
-                <Paperclip size={20} aria-hidden />
-              </Button>
-              <textarea
-                value={draft} rows={1} maxLength={4000} aria-label={t("Votre message")} placeholder={t("Écrire un message")}
-                className={cn(inputClass, "max-h-32 resize-none")}
-                onChange={(e) => onType(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) void submit(e);
-                }}
+            {recording ? (
+              <VoiceRecorder
+                onSend={(voice) => sendNow("", voice)}
+                onCancel={() => setRecording(false)}
+                onError={() => { setRecording(false); setError(t("Micro indisponible : autorisez-le dans le navigateur.")); }}
               />
-              <Button type="submit" aria-label={t("Envoyer")} disabled={!draft.trim() && !file}><Send size={18} aria-hidden /></Button>
-            </div>
+            ) : (
+              <div className="flex items-end gap-1">
+                <input ref={picker} type="file" hidden accept={ATTACHMENT_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
+                <input ref={photos} type="file" hidden accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />
+                {!draft && (
+                  <>
+                    <Button variant="ghost" className={TOOL} aria-label={t("Joindre un fichier (10 Mo maximum)")} disabled={!!editing} onClick={() => picker.current?.click()}>
+                      <Paperclip size={20} aria-hidden />
+                    </Button>
+                    <Button variant="ghost" className={TOOL} aria-label={t("Envoyer une photo")} disabled={!!editing} onClick={() => photos.current?.click()}>
+                      <ImageIcon size={20} aria-hidden />
+                    </Button>
+                    {canRecord && (
+                      <Button variant="ghost" className={TOOL} aria-label={t("Message vocal")} disabled={!!editing} onClick={() => setRecording(true)}>
+                        <Mic size={20} aria-hidden />
+                      </Button>
+                    )}
+                  </>
+                )}
+                <textarea
+                  value={draft} rows={1} maxLength={4000} aria-label={t("Votre message")} placeholder="Aa"
+                  className={cn(inputClass, "max-h-32 min-w-0 flex-1 resize-none rounded-3xl")}
+                  onChange={(e) => onType(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) void submit(e);
+                  }}
+                />
+                <Button variant="ghost" className={TOOL} aria-label={t("Emojis")} aria-expanded={emojis} onClick={() => setEmojis(!emojis)}>
+                  <Smile size={20} aria-hidden />
+                </Button>
+                {draft.trim() || file || editing ? (
+                  <Button type="submit" className={TOOL} aria-label={t("Envoyer")} disabled={!draft.trim() && !file}><Send size={18} aria-hidden /></Button>
+                ) : (
+                  <Button variant="ghost" className={cn(TOOL, "text-2xl")} aria-label={t("Envoyer un « j’aime »")} onClick={() => sendNow("👍")}>👍</Button>
+                )}
+              </div>
+            )}
+            {emojis && !recording && (
+              <div className="grid grid-cols-8 gap-1">
+                {EMOJIS.map((emoji) => (
+                  <button key={emoji} type="button" className="min-h-10 rounded-lg text-2xl hover:bg-muted" onClick={() => onType(draft + emoji)}>{emoji}</button>
+                ))}
+              </div>
+            )}
           </form>
         )}
       </div>
