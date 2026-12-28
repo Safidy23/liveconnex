@@ -2,7 +2,7 @@
 
 import { AtSign, CheckCheck, MessageCircle, UserCheck, UserPlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ago } from "@/components/feed/types";
 import { Button, cn, Empty, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -41,23 +41,11 @@ export function MarkAllRead({ types }: { types: readonly Notification["type"][] 
   );
 }
 
-export function NotificationList({ userId, items }: { userId: string; items: NotificationItem[] }) {
+export function NotificationList({ items }: { items: NotificationItem[] }) {
   const t = useT();
   const locale = useLocale();
   const router = useRouter();
   const [error, setError] = useState("");
-
-  // Les nouvelles alertes apparaissent sans recharger la page.
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`alerts:${userId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => router.refresh())
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, router]);
 
   async function openItem(n: Notification) {
     if (!n.read_at) await createClient().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);

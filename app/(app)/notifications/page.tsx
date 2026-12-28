@@ -27,7 +27,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const params = await searchParams;
   const filter = FILTERS.find((f) => f.id === params.type) ?? FILTERS[0];
   const page = Math.max(0, Math.trunc(Number(params.page)) || 0);
-  const { supabase, user } = await requireUser();
+  const { supabase } = await requireUser();
 
   let query = supabase
     .from("notifications")
@@ -76,7 +76,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           );
         })}
       </nav>
-      <NotificationList userId={user.id} items={items} />
+      <NotificationList items={items} />
       <div className="flex justify-between">
         {page > 0 ? <Link href={href(page - 1)} className={buttonClass("secondary")}>{t("Plus récentes")}</Link> : <span />}
         {rows.length > PAGE && <Link href={href(page + 1)} className={buttonClass("secondary")}>{t("Plus anciennes")}</Link>}

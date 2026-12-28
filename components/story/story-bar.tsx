@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useLive } from "@/hooks/use-live";
 import { Card, cn, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
@@ -47,13 +48,14 @@ export function StoryBar({ me }: { me: ProfileSummary }) {
     void fetchStories(me.id).then((result) => {
       // PGRST205 : la migration des stories n'est pas encore appliquée.
       if (!result.stories) return setStatus(result.error === "PGRST205" ? "unavailable" : "error");
-      setData(result);
+      setData((old) => ({ ...result, images: { ...result.images, ...old?.images } }));
       setStatus("ready");
     });
   }, [me.id]);
   useEffect(() => {
     load();
   }, [load]);
+  useLive(["stories"], load);
 
   if (status === "unavailable") return <Notice>{t("Les stories seront bientôt disponibles.")}</Notice>;
 

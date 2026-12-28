@@ -10,6 +10,7 @@ import { ago, AUTHOR, EMOJIS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { ShareButton } from "./share-button";
+import { useLive } from "@/hooks/use-live";
 import { FEELINGS } from "@/lib/feelings";
 
 type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
@@ -24,6 +25,13 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  // Nouvelle version reçue en direct : les compteurs suivent.
+  const [source, setSource] = useState(post);
+  if (source !== post) {
+    setSource(post);
+    setReactions(post.post_reactions);
+    setCount(post.post_comments[0]?.count ?? 0);
+  }
   const mine = reactions.find((r) => r.user_id === me.id)?.emoji;
   const own = post.author_id === me.id;
 
@@ -44,8 +52,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     setError(error ? t("Réaction impossible.") : "");
   }
 
-  async function toggleComments() {
-    if (comments) return setComments(null);
+  async function loadComments() {
     const { data, error } = await createClient()
       .from("post_comments")
       .select(`id, author_id, content, created_at, ${AUTHOR.replace("%", "post_comments")}`)
@@ -55,6 +62,9 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     if (error) return setError(t("Commentaires indisponibles."));
     setComments((data as unknown as Comment[]).reverse());
   }
+
+  const toggleComments = () => (comments ? setComments(null) : loadComments());
+  useLive(comments ? ["post_comments"] : [], () => void loadComments());
 
   async function comment(event: React.FormEvent) {
     event.preventDefault();

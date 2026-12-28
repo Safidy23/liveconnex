@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLive } from "@/hooks/use-live";
 import { Button, Empty, Notice } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import { Composer } from "./composer";
@@ -11,10 +12,10 @@ import { useT } from "@/lib/i18n/client";
 
 const PAGE = 10;
 
-async function fetchPosts(before?: string) {
+async function fetchPosts(before?: string, limit = PAGE) {
   const supabase = createClient();
   const run = (columns: string) => {
-    const query = supabase.from("posts").select(columns).order("created_at", { ascending: false }).limit(PAGE);
+    const query = supabase.from("posts").select(columns).order("created_at", { ascending: false }).limit(limit);
     return before ? query.lt("created_at", before) : query;
   };
   let { data, error } = await run(POST_SELECT_TAGS);
@@ -38,12 +39,18 @@ export function PostFeed({ me }: { me: ProfileSummary }) {
     // PGRST205 : la migration des publications n'est pas encore appliquée.
     if (!result.posts) return setStatus(result.error === "PGRST205" ? "unavailable" : "error");
     setPosts((list) => (append ? [...list, ...result.posts] : result.posts));
-    setImages((map) => ({ ...map, ...result.images }));
-    setMore(result.posts.length === PAGE);
+    // L'adresse signée déjà affichée est conservée : l'image ne clignote pas.
+    setImages((map) => ({ ...result.images, ...map }));
+    setMore(result.posts.length >= PAGE);
     setStatus("ready");
   }, []);
 
-  const reload = useCallback(() => void fetchPosts().then((r) => apply(r, false)), [apply]);
+  const shown = useRef(0);
+  useEffect(() => {
+    shown.current = posts.length;
+  }, [posts]);
+  const reload = useCallback(() => void fetchPosts(undefined, Math.max(PAGE, shown.current)).then((r) => apply(r, false)), [apply]);
+  useLive(["posts", "post_reactions", "post_comments"], reload);
   useEffect(() => {
     reload();
   }, [reload]);

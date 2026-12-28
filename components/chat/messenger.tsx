@@ -2,38 +2,23 @@
 
 import { Paperclip, Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { relationAction } from "@/app/(app)/actions";
 import { cn, Empty } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
 import { ago } from "@/components/feed/types";
 import { useOnlineAmong } from "@/hooks/use-presence";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { createClient } from "@/lib/supabase/client";
 import type { ConversationSummary, ProfileSummary } from "@/types/database";
 
-export function Messenger({ userId, conversations, friends }: { userId: string; conversations: ConversationSummary[]; friends: ProfileSummary[] }) {
+export function Messenger({ conversations, friends }: { conversations: ConversationSummary[]; friends: ProfileSummary[] }) {
   const t = useT();
   const locale = useLocale();
-  const router = useRouter();
   const [query, setQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const online = useOnlineAmong(friends.map((f) => f.id));
-
-  // La liste se met à jour dès qu'un message arrive (RLS : mes conversations seulement).
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`list:${userId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => router.refresh())
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, router]);
 
   const wanted = query.trim().toLowerCase();
   const matches = (p: { display_name: string; username: string }) => `${p.display_name} ${p.username}`.toLowerCase().includes(wanted);
