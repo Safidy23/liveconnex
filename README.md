@@ -21,6 +21,8 @@ validations, fusion des messages, pages publiques et redirections (desktop et mo
 **Fil d'actualité :** publications (texte, photo), réactions, commentaires — nécessite
 `supabase/migrations/20261228000004_posts.sql`.
 
+**Stories (24 h, contacts) :** nécessitent `supabase/migrations/20261228000005_stories.sql`.
+
 **Reste à faire :** groupes, vidéos et modification dans les publications, administration et modération
 (les signalements se consultent dans la table `reports`), notifications push, appels audio/vidéo.
 

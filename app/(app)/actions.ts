@@ -89,7 +89,7 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
 
   // Fichiers : avatars et pièces jointes des conversations (supprimées pour les deux participants).
   const { data: memberships } = await admin.from("conversation_members").select("conversation_id").eq("user_id", user.id);
-  const folders = [{ bucket: "avatars", prefix: user.id }, { bucket: "post-media", prefix: user.id }];
+  const folders = [{ bucket: "avatars", prefix: user.id }, { bucket: "post-media", prefix: user.id }, { bucket: "story-media", prefix: user.id }];
   for (const { conversation_id } of memberships ?? []) {
     const { data: senders } = await admin.storage.from("message-attachments").list(conversation_id);
     for (const sender of senders ?? []) folders.push({ bucket: "message-attachments", prefix: `${conversation_id}/${sender.name}` });
@@ -97,8 +97,8 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   for (const { bucket, prefix } of folders) {
     for (;;) {
       const { data: files, error } = await admin.storage.from(bucket).list(prefix, { limit: 100 });
-      // post-media n'existe pas tant que la migration des publications n'est pas appliquée.
-      if (error && bucket === "post-media" && /not found/i.test(error.message)) break;
+      // Ces buckets n'existent pas tant que leur migration n'est pas appliquée.
+      if (error && /^(post|story)-media$/.test(bucket) && /not found/i.test(error.message)) break;
       if (error) return { error: "Suppression des fichiers impossible. Réessayez." };
       if (!files?.length) break;
       const removed = await admin.storage.from(bucket).remove(files.map((f) => `${prefix}/${f.name}`));

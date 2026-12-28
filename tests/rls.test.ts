@@ -193,6 +193,26 @@ describe("publications", () => {
   });
 });
 
+describe("stories", () => {
+  it("visible par les contacts seulement, et pendant 24 h", async () => {
+    await as(A, "insert into stories (content) values ('ma story')");
+    const [{ id }] = await as<{ id: string }>(B, "select id from stories");
+    expect(await as(C, "select * from stories")).toHaveLength(0);
+    await expect(as(C, "insert into story_views (story_id) values ($1)", [id])).rejects.toThrow("row-level security");
+    await expect(as(A, "insert into stories (content, expires_at) values ('x', now() + interval '1 year')")).rejects.toThrow("permission denied");
+
+    await as(B, "insert into story_views (story_id) values ($1)", [id]);
+    // B a désactivé les accusés de lecture plus haut : A ne voit pas sa visite.
+    expect(await as(A, "select * from story_views")).toHaveLength(0);
+    await as(B, "update profiles set read_receipts = true where id = $1", [B]);
+    expect(await as(A, "select * from story_views")).toHaveLength(1);
+
+    await db.query("update stories set expires_at = now() - interval '1 minute'");
+    expect(await as(B, "select * from stories")).toHaveLength(0);
+    expect(await as(A, "select * from stories")).toHaveLength(1);
+  });
+});
+
 describe("blocage et suppression", () => {
   it("le blocage coupe tous les accès", async () => {
     await as(B, "insert into user_blocks (blocked_id) values ($1)", [A]);

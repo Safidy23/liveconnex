@@ -4,6 +4,7 @@ import { ConversationList } from "@/components/chat/conversation-list";
 import { ContactStrip } from "@/components/contacts/contact-strip";
 import { InviteCard } from "@/components/feed/invite-card";
 import { PostFeed } from "@/components/feed/post-feed";
+import { StoryBar } from "@/components/story/story-bar";
 import { PersonRow } from "@/components/contacts/person-row";
 import { RelationActions } from "@/components/contacts/relation-actions";
 import { Card } from "@/components/ui";
@@ -39,6 +40,8 @@ export default async function HomePage() {
   const today = new Date().toLocaleDateString("fr-FR", { timeZone: "Indian/Antananarivo", weekday: "long", day: "numeric", month: "long" });
   const summary = unread ? `${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}` : "Vous êtes à jour";
 
+  const me = { id: profile.id, username: profile.username, display_name: profile.display_name, avatar_path: profile.avatar_path };
+
   return (
     <>
       <Card className="overflow-hidden p-0!">
@@ -70,6 +73,8 @@ export default async function HomePage() {
         </ul>
       </Card>
 
+      <StoryBar me={me} />
+
       {incoming.length > 0 && (
         <section className="space-y-2">
           <Title href="/contacts" link="Tout voir">Demandes reçues ({incoming.length})</Title>
@@ -99,7 +104,7 @@ export default async function HomePage() {
       </section>
 
       <InviteCard username={profile.username} />
-      <PostFeed me={{ id: profile.id, username: profile.username, display_name: profile.display_name, avatar_path: profile.avatar_path }} />
+      <PostFeed me={me} />
     </>
   );
 }
