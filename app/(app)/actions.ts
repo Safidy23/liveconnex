@@ -73,20 +73,6 @@ export async function updateProfile(_: FormState, form: FormData): Promise<FormS
   return { success: "Profil enregistré." };
 }
 
-export async function updatePrivacy(_: FormState, form: FormData): Promise<FormState> {
-  const { supabase, user } = await requireUser();
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      show_presence: form.get("show_presence") === "on",
-      read_receipts: form.get("read_receipts") === "on",
-      notify_messages: form.get("notify_messages") === "on",
-    })
-    .eq("id", user.id);
-  revalidatePath("/", "layout");
-  return error ? { error: FAILED } : { success: "Préférences enregistrées." };
-}
-
 export async function logout(scope: "local" | "global") {
   const { supabase } = await requireUser();
   await supabase.auth.signOut({ scope: scope === "global" ? "global" : "local" });
