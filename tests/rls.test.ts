@@ -269,6 +269,64 @@ describe("groupes", () => {
   });
 });
 
+describe("groupe fermé et admins", () => {
+  const ids = ["1", "2"].map((n) => `00000000-0000-4000-8000-00000000020${n}`);
+  const [J, K] = ids;
+
+  it("seuls les admins écrivent ; les rôles sont protégés", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `chef${i}` }]);
+    const [{ group }] = await as<{ group: string }>(J, "select create_group('Classe', '{}') as group");
+    const [{ key }] = await as<{ key: string }>(J, "select key from group_keys where conversation_id = $1", [group]);
+    await as(K, "select join_group($1)", [key]);
+    const send = (user: string) => as<{ id: string }>(user, "insert into messages (conversation_id, content) values ($1, 'x') returning id", [group]);
+    const [{ id: early }] = await send(K);
+
+    await expect(as(K, "select set_admins_only($1, true)", [group])).rejects.toThrow("not_allowed");
+    await as(J, "select set_admins_only($1, true)", [group]);
+    await expect(send(K)).rejects.toThrow("row-level security");
+    await expect(as(K, "update messages set content = 'contourné' where id = $1", [early])).rejects.toThrow("not_allowed");
+    await as(K, "insert into message_reactions (message_id, emoji) values ($1, '👍')", [early]);
+    await as(K, "update messages set deleted_at = now() where id = $1", [early]);
+    await send(J);
+
+    await expect(as(K, "select set_group_admin($1, $2, true)", [group, K])).rejects.toThrow("not_allowed");
+    await as(J, "select set_group_admin($1, $2, true)", [group, K]);
+    await send(K);
+    await expect(as(K, "select remove_group_member($1, $2)", [group, J])).rejects.toThrow("not_allowed");
+    await as(K, "select set_group_admin($1, $2, false)", [group, J]);
+    expect(await as(J, "select role from conversation_members where conversation_id = $1 and user_id = $2", [group, J])).toEqual([{ role: "owner" }]);
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+    await db.query("delete from conversations where id = $1", [group]);
+  });
+});
+
+describe("pseudos et photo de groupe", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000030${n}`);
+  const [L, M, N] = ids;
+
+  it("réservés aux membres ; la photo aux admins", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `pseudo${i}` }]);
+    const [{ group }] = await as<{ group: string }>(L, "select create_group('Amis', '{}') as group");
+    const [{ key }] = await as<{ key: string }>(L, "select key from group_keys where conversation_id = $1", [group]);
+    await as(M, "select join_group($1)", [key]);
+
+    await as(M, "select set_nickname($1, $2, 'Capitaine')", [group, L]);
+    expect(await as(L, "select nickname from conversation_nicknames")).toEqual([{ nickname: "Capitaine" }]);
+    expect(await as(N, "select * from conversation_nicknames")).toHaveLength(0);
+    await expect(as(N, "select set_nickname($1, $2, 'x')", [group, L])).rejects.toThrow("not_allowed");
+    await as(L, "select set_nickname($1, $2, '  ')", [group, L]);
+    expect(await as(M, "select * from conversation_nicknames")).toHaveLength(0);
+
+    await expect(as(M, "select set_group_photo($1, $2)", [group, `${group}/a.webp`])).rejects.toThrow("not_allowed");
+    await expect(as(M, "insert into storage.objects (bucket_id, name) values ('avatars', $1)", [`${group}/a.webp`])).rejects.toThrow("row-level security");
+    await as(L, "insert into storage.objects (bucket_id, name) values ('avatars', $1)", [`${group}/a.webp`]);
+    await as(L, "select set_group_photo($1, $2)", [group, `${group}/a.webp`]);
+
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+    await db.query("delete from storage.objects where name = $1", [`${group}/a.webp`]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

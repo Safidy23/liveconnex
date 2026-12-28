@@ -28,3 +28,17 @@ export async function getGroupMembers(conversation: string) {
     return profile ? [{ ...profile, role: r.role as string }] : [];
   });
 }
+
+/** Photos de mes groupes (colonne absente avant sa migration : aucune). */
+export async function getGroupPhotos() {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("conversations").select("*").eq("type", "group");
+  return new Map(((data ?? []) as { id: string; avatar_path?: string | null }[]).map((c) => [c.id, c.avatar_path ?? null]));
+}
+
+/** Pseudos visibles par moi, indexés par « conversation:personne ». */
+export async function getNicknames() {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.from("conversation_nicknames").select("conversation_id, user_id, nickname");
+  return new Map((data ?? []).map((n) => [`${n.conversation_id}:${n.user_id}`, n.nickname as string]));
+}

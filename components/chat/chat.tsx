@@ -1,16 +1,18 @@
 "use client";
 
-import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, AtSign, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
+import { useLive } from "@/hooks/use-live";
 import { useOnline } from "@/hooks/use-online";
 import { usePresence } from "@/hooks/use-presence";
 import { createClient } from "@/lib/supabase/client";
 import { ATTACHMENT_TYPES, checkFile, MAX_ATTACHMENT, messageSchema } from "@/lib/validations";
 import type { ConversationSummary, Message, ProfileSummary } from "@/types/database";
 import { Attachment } from "./attachment";
+import { NicknameDialog } from "./nickname-dialog";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -25,6 +27,7 @@ const REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 const EMOJIS = ["😀", "😂", "😍", "🥰", "😘", "😎", "🤔", "😴", "😢", "😭", "😡", "🥳", "👍", "👎", "👏", "🙏", "💪", "👋", "❤️", "💔", "🔥", "🎉", "✨", "💯"];
 
 const TOOL = "w-11 shrink-0 px-0!";
+const MENU = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
 type Reaction = { message_id: string; user_id: string; emoji: string };
 
@@ -37,14 +40,21 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-export function Chat({ userId, conversation, canPost, members }: {
+export function Chat({ userId, conversation, canPost: allowed, members, me }: {
   userId: string;
+  me: ProfileSummary;
   conversation: ConversationSummary;
   canPost: boolean;
   /** Renseigné pour un groupe. */
   members?: ProfileSummary[];
 }) {
   const group = !!members;
+  const [canPost, setCanPost] = useState(allowed);
+  const [nicknames, setNicknames] = useState<Record<string, string>>({});
+  const nicknameDialog = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const title = nicknames[conversation.other_id] ?? conversation.display_name;
+  const participants = members ?? [{ id: conversation.other_id, username: conversation.username, display_name: conversation.display_name, avatar_path: conversation.avatar_path }, me];
   const people = new Map(members?.map((m) => [m.id, m]));
   const t = useT();
   const locale = useLocale();
@@ -87,6 +97,18 @@ export function Chat({ userId, conversation, canPost, members }: {
     if (document.visibilityState === "visible") void supabase.rpc("mark_conversation_read", { conversation: id }).then();
   }, [supabase, id]);
 
+  // Un admin peut fermer le groupe ou changer mon rôle pendant que la discussion est ouverte.
+  useLive(group ? ["conversations"] : [], () => {
+    void supabase.rpc("can_post", { conversation: id }).then(({ data, error }) => {
+      if (!error) setCanPost(data === true);
+    });
+  }, 10_000);
+
+  const loadNicknames = useCallback(async () => {
+    const { data, error } = await supabase.from("conversation_nicknames").select("user_id, nickname").eq("conversation_id", id);
+    if (!error) setNicknames(Object.fromEntries(data.map((n) => [n.user_id, n.nickname])));
+  }, [supabase, id]);
+
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase
       .from("message_reactions").select("message_id, user_id, emoji, messages!inner(conversation_id)")
@@ -114,7 +136,8 @@ export function Chat({ userId, conversation, canPost, members }: {
     }
     markRead();
     void loadReactions();
-  }, [supabase, id, conversation.other_id, add, markRead, loadReactions]);
+    void loadNicknames();
+  }, [supabase, id, conversation.other_id, add, markRead, loadReactions, loadNicknames]);
 
   useEffect(() => {
     const filter = `conversation_id=eq.${id}`;
@@ -145,6 +168,7 @@ export function Chat({ userId, conversation, canPost, members }: {
         timer = setTimeout(() => setTyping(false), 3000);
       })
       .on("broadcast", { event: "reaction" }, () => void loadReactions())
+      .on("broadcast", { event: "nickname" }, () => void loadNicknames())
       .subscribe();
     typingChannel.current = broadcast;
 
@@ -161,7 +185,7 @@ export function Chat({ userId, conversation, canPost, members }: {
       void supabase.removeChannel(changes);
       void supabase.removeChannel(broadcast);
     };
-  }, [supabase, id, userId, conversation.other_id, add, loadLatest, loadReactions, markRead]);
+  }, [supabase, id, userId, conversation.other_id, add, loadLatest, loadReactions, loadNicknames, markRead]);
 
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
@@ -322,24 +346,42 @@ export function Chat({ userId, conversation, canPost, members }: {
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b border-line bg-surface px-3 py-2">
         <Link href="/messages" aria-label={t("Retour aux conversations")} className="p-2"><ArrowLeft aria-hidden /></Link>
-        {group ? (
+        {group && !conversation.avatar_path ? (
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand to-accent text-white"><UsersRound size={20} aria-hidden /></span>
         ) : (
-          <Avatar name={conversation.display_name} path={conversation.avatar_path} online={otherOnline} />
+          <Avatar name={title} path={conversation.avatar_path} online={otherOnline} />
         )}
         <Link href={group ? `/groups/${id}` : `/u/${conversation.username}`} className="min-w-0 flex-1">
-          <h1 className="truncate font-bold">{conversation.display_name}</h1>
+          <h1 className="truncate font-bold">{title}</h1>
           <p className="text-xs text-fg-soft" aria-live="polite">{typing ? t("écrit…") : group ? t("{count} membres", { count: people.size }) : otherOnline ? t("en ligne") : `@${conversation.username}`}</p>
         </Link>
         {canPost && !group && (["audio", "video"] as const).map((kind) => (
           <Button key={kind} variant="ghost" className="w-11 px-0! text-brand!" aria-label={t(kind === "audio" ? "Appel vocal" : "Appel vidéo")}
-            onClick={() => call(kind, { id: conversation.other_id, display_name: conversation.display_name, avatar_path: conversation.avatar_path }, id)}>
+            onClick={() => call(kind, { id: conversation.other_id, display_name: title, avatar_path: conversation.avatar_path }, id)}>
             {kind === "audio" ? <Phone size={20} aria-hidden /> : <Video size={20} aria-hidden />}
           </Button>
         ))}
-        <Button variant="ghost" className="w-11 px-0!" aria-label={t("Rechercher dans la conversation")} aria-expanded={query !== null} onClick={() => { setQuery(query === null ? "" : null); setFound([]); }}>
-          <Search size={18} aria-hidden />
-        </Button>
+        <details ref={menu} className="relative">
+          <summary aria-label={t("Plus d’actions")} className="grid size-11 cursor-pointer list-none place-items-center rounded-full hover:bg-muted [&::-webkit-details-marker]:hidden">
+            <MoreVertical size={20} aria-hidden />
+          </summary>
+          <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-line bg-surface p-1 shadow-lg">
+            <button type="button" className={MENU} onClick={() => { menu.current!.open = false; setQuery(query === null ? "" : null); setFound([]); }}>
+              <Search size={18} aria-hidden />{t("Rechercher")}
+            </button>
+            <button type="button" className={MENU} onClick={() => { menu.current!.open = false; nicknameDialog.current?.showModal(); }}>
+              <AtSign size={18} aria-hidden />{t("Pseudos")}
+            </button>
+            {group && (
+              <Link href={`/groups/${id}`} className={MENU}><UsersRound size={18} aria-hidden />{t("Infos du groupe")}</Link>
+            )}
+          </div>
+        </details>
+        <NicknameDialog ref={nicknameDialog} conversationId={id} people={participants} nicknames={nicknames}
+          onSaved={(who, nickname) => {
+            setNicknames((all) => Object.fromEntries(Object.entries({ ...all, [who]: nickname }).filter(([, value]) => value)));
+            void typingChannel.current?.send({ type: "broadcast", event: "nickname", payload: {} });
+          }} />
       </header>
 
       {query !== null && (
@@ -383,12 +425,12 @@ export function Chat({ userId, conversation, canPost, members }: {
           const shown = m.deleted_at ? [] : (reactions ?? []).filter((r) => r.message_id === m.id);
           const toggle = () => setSelected(open ? null : m.id);
           const author = group ? people.get(m.sender_id) : conversation;
-          const authorName = author?.display_name ?? t("Membre");
+          const authorName = nicknames[m.sender_id] ?? author?.display_name ?? t("Membre");
           const first = newDay || !previous || previous.sender_id !== m.sender_id;
           return (
             <article key={m.id} className={cn("flex flex-col", mine ? "items-end" : "items-start", last ? "pb-2" : "pb-0.5")}>
               {newDay && <p className="w-full py-3 text-center text-xs font-semibold text-fg-soft first-letter:uppercase">{day(m.created_at)}</p>}
-              {open && usable && reactions && canPost && (
+              {open && usable && reactions && (canPost || group) && (
                 <div role="group" aria-label={t("Réagir")} className="mb-1 flex gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-lg">
                   {REACTIONS.map((emoji) => (
                     <button key={emoji} type="button" aria-pressed={mineReaction === emoji} onClick={() => void react(m, emoji)} className={cn("grid size-10 place-items-center rounded-full text-2xl transition active:scale-125", mineReaction === emoji && "bg-brand/12")}>
@@ -455,7 +497,7 @@ export function Chat({ userId, conversation, canPost, members }: {
                       <Reply size={14} aria-hidden />{t("Répondre")}
                     </button>
                   )}
-                  {mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
+                  {canPost && mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
                     <button type="button" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); setSelected(null); }}>{t("Modifier")}</button>
                   )}
                   {mine && <button type="button" className="text-danger" onClick={() => void remove(m)}>{t("Supprimer")}</button>}
@@ -470,7 +512,7 @@ export function Chat({ userId, conversation, canPost, members }: {
       <div className="border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {error && <div className="mb-2"><Notice kind="error">{error}</Notice></div>}
         {!canPost ? (
-          <Notice>{t("Vous ne pouvez plus écrire dans cette conversation.")}</Notice>
+          <Notice>{t(group ? "Seuls les admins peuvent envoyer des messages." : "Vous ne pouvez plus écrire dans cette conversation.")}</Notice>
         ) : (
           <form onSubmit={submit} className="space-y-2">
             {(replyTo || editing || file) && (

@@ -76,7 +76,7 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
             return (
               <li key={c.id}>
                 <Link href={`/messages/${c.id}`} className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-muted active:bg-muted">
-                  {c.group ? (
+                  {c.group && !c.avatar_path ? (
                     <span className="grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand to-accent text-white"><UsersRound size={26} aria-hidden /></span>
                   ) : (
                     <Avatar name={c.display_name} path={c.avatar_path} size={56} online={online.has(c.other_id)} />

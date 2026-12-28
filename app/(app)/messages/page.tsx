@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Messenger } from "@/components/chat/messenger";
 import { PageHeader } from "@/components/layout/page-header";
 import { listConversations } from "@/lib/conversations";
-import { listGroups } from "@/lib/groups";
+import { getGroupPhotos, getNicknames, listGroups } from "@/lib/groups";
 import { getProfiles, getRelations } from "@/lib/relations";
 import { getT } from "@/lib/i18n/server";
 
@@ -13,11 +13,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const t = await getT();
   const params = await searchParams;
   const key = (params.key ?? "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 20).toUpperCase();
-  const [direct, groups, relations] = await Promise.all([listConversations(), listGroups(), getRelations()]);
+  const [direct, groups, relations, photos, nicknames] = await Promise.all([listConversations(), listGroups(), getRelations(), getGroupPhotos(), getNicknames()]);
   const profiles = await getProfiles(relations.friendIds);
   const conversations = [
-    ...direct,
-    ...groups.map((g) => ({ ...g, other_id: "", username: "", display_name: g.name, avatar_path: null, group: true })),
+    ...direct.map((c) => ({ ...c, display_name: nicknames.get(`${c.id}:${c.other_id}`) ?? c.display_name })),
+    ...groups.map((g) => ({ ...g, other_id: "", username: "", display_name: g.name, avatar_path: photos.get(g.id) ?? null, group: true })),
   ].sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at));
   return (
     <>
