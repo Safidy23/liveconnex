@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, CheckCheck, MessageCircle, UserCheck, UserPlus, X } from "lucide-react";
+import { AtSign, CheckCheck, MessageCircle, Reply, UserCheck, UserPlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ago } from "@/components/feed/types";
@@ -18,6 +18,8 @@ const kinds = {
   friend_accepted: { label: "a accepté votre demande", icon: UserCheck, color: "bg-green-600" },
   post_tag: { label: "vous a mentionné dans une publication", icon: AtSign, color: "bg-brand" },
   story_tag: { label: "vous a mentionné dans une story", icon: AtSign, color: "bg-accent" },
+  mention: { label: "vous a mentionné", icon: AtSign, color: "bg-brand" },
+  comment_reply: { label: "a répondu à votre commentaire", icon: Reply, color: "bg-accent" },
 };
 
 export function MarkAllRead({ types }: { types: readonly Notification["type"][] | null }) {
@@ -50,7 +52,8 @@ export function NotificationList({ items }: { items: NotificationItem[] }) {
   async function openItem(n: Notification) {
     if (!n.read_at) await createClient().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);
     if (n.type === "message") return router.push(`/messages/${n.conversation_id}`);
-    if (n.type === "post_tag") return router.push(`/posts/${n.post_id}`);
+    if (n.type === "mention") return router.push(n.post_id ? `/posts/${n.post_id}` : "/feed");
+    if (n.type === "post_tag" || n.type === "comment_reply") return router.push(`/posts/${n.post_id}`);
     if (n.type === "story_tag") return router.push("/feed");
     router.push(n.actor ? `/u/${n.actor.username}` : "/contacts");
   }

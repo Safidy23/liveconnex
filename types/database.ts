@@ -42,7 +42,7 @@ export type ConversationSummary = {
 
 export type Notification = {
   id: string;
-  type: "message" | "friend_request" | "friend_accepted" | "post_tag" | "story_tag";
+  type: "message" | "friend_request" | "friend_accepted" | "post_tag" | "story_tag" | "mention" | "comment_reply";
   post_id?: string | null;
   conversation_id: string | null;
   read_at: string | null;

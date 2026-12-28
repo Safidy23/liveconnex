@@ -1,5 +1,6 @@
 "use client";
 
+import { MentionField } from "@/components/feed/mention-field";
 import { ImagePlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, cn, Notice } from "@/components/ui";
@@ -81,7 +82,7 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl" style={{ background: photo ? "#000" : BACKGROUNDS[background] }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {photo && <img src={photo.url} alt={t("Aperçu")} className="size-full object-contain" />}
-          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={200} rows={3} aria-label={t("Texte de la story")}
+          <MentionField userId={userId} wrapperClassName="w-full flex-none" value={text} onValue={setText} maxLength={200} rows={3} aria-label={t("Texte de la story")}
             placeholder={photo ? t("Ajouter une légende") : t("Écrivez quelque chose")}
             className={cn("w-full resize-none bg-transparent px-6 text-center font-bold text-white outline-none placeholder:text-white/70", photo ? "absolute bottom-0 bg-black/50 py-3 text-base" : "text-2xl")} />
         </div>

@@ -327,6 +327,38 @@ describe("pseudos et photo de groupe", () => {
   });
 });
 
+describe("mentions et réponses", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000040${n}`);
+  const [L, M, N] = ids;
+  const received = (user: string) => as<{ type: string }>(user, "select type from notifications where type in ('mention', 'comment_reply') order by type");
+
+  it("prévient seulement ceux qui peuvent voir ; réponses sur un niveau", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `mention${i}` }]);
+    await db.query("insert into friendships (user_low, user_high) values ($1, $2)", [L, M]);
+
+    await as(L, "insert into posts (content) values ('Salut @mention1 et @mention2, écris à a@mention1.mg')");
+    expect(await received(M)).toEqual([{ type: "mention" }]);
+    expect(await received(N)).toHaveLength(0);
+    const [{ id: post }] = await as<{ id: string }>(L, "select id from posts where author_id = $1", [L]);
+
+    await db.query("delete from notifications");
+    await as(L, "update posts set content = 'Toujours @mention1' where id = $1", [post]);
+    expect(await received(M)).toHaveLength(0);
+    await as(L, "update posts set content = '@à la une !' where id = $1", [post]);
+    expect(await received(M)).toEqual([{ type: "mention" }]);
+
+    await db.query("delete from notifications");
+    const [{ id: first }] = await as<{ id: string }>(L, "insert into post_comments (post_id, content) values ($1, 'un') returning id", [post]);
+    const [{ id: second }] = await as<{ id: string }>(M, "insert into post_comments (post_id, content, parent_id) values ($1, 'deux @mention0', $2) returning id", [post, first]);
+    expect(await received(L)).toEqual([{ type: "comment_reply" }]);
+    const [third] = await as<{ parent_id: string }>(L, "insert into post_comments (post_id, content, parent_id) values ($1, 'trois', $2) returning parent_id", [post, second]);
+    expect(third.parent_id).toBe(first);
+    await expect(as(L, "select notify_mentions('@mention1', '', null, $1, 'public')", [L])).rejects.toThrow("permission denied");
+
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

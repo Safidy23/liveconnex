@@ -10,12 +10,15 @@ import { ago, AUTHOR, EMOJIS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { ShareButton } from "./share-button";
+import { MentionField } from "./mention-field";
+import { RichText } from "@/components/ui/rich-text";
 import { useLive } from "@/hooks/use-live";
 import { FEELINGS } from "@/lib/feelings";
 
 const MENU = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
-type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
+// parent_id est absent tant que la migration des réponses n'est pas appliquée.
+type Comment = { id: string; author_id: string; content: string; created_at: string; parent_id?: string | null; author: ProfileSummary | null };
 
 export function PostCard({ post, me, image, onDeleted }: { post: Post; me: ProfileSummary; image?: string; onDeleted: () => void }) {
   const t = useT();
@@ -24,6 +27,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   const [count, setCount] = useState(post.post_comments[0]?.count ?? 0);
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [draft, setDraft] = useState("");
+  const [replying, setReplying] = useState<Comment | null>(null);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -64,7 +68,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   async function loadComments() {
     const { data, error } = await createClient()
       .from("post_comments")
-      .select(`id, author_id, content, created_at, ${AUTHOR.replace("%", "post_comments")}`)
+      .select(`*, ${AUTHOR.replace("%", "post_comments")}`)
       .eq("post_id", post.id)
       .order("created_at", { ascending: false })
       .limit(30);
@@ -81,14 +85,15 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     setSending(true);
     const { data, error } = await createClient()
       .from("post_comments")
-      .insert({ post_id: post.id, content: draft.trim() })
-      .select("id, author_id, content, created_at")
+      .insert({ post_id: post.id, content: draft.trim(), ...(replying && { parent_id: replying.id }) })
+      .select("*")
       .single();
     setSending(false);
     if (error) return setError(t("Commentaire impossible."));
     setComments((list) => [...(list ?? []), { ...data, author: me }]);
     setCount((n) => n + 1);
     setDraft("");
+    setReplying(null);
     setError("");
   }
 
@@ -96,8 +101,18 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     if (!window.confirm(t("Supprimer ce commentaire ?"))) return;
     const { error } = await createClient().from("post_comments").delete().eq("id", id);
     if (error) return setError(t("Suppression impossible."));
-    setComments((list) => list?.filter((c) => c.id !== id) ?? null);
-    setCount((n) => n - 1);
+    // Les réponses partent avec leur commentaire.
+    const gone = comments?.filter((c) => c.id === id || c.parent_id === id).length ?? 1;
+    setComments((list) => list?.filter((c) => c.id !== id && c.parent_id !== id) ?? null);
+    setCount((n) => n - gone);
+    setReplying(null);
+  }
+
+  function reply(target: Comment) {
+    setReplying(target);
+    // La personne à qui l'on répond est mentionnée, donc prévenue.
+    if (target.author && target.author_id !== me.id) setDraft(`@${target.author.username} `);
+    requestAnimationFrame(() => document.getElementById(`comment-${post.id}`)?.focus());
   }
 
   async function save(event: React.FormEvent) {
@@ -123,6 +138,23 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     onDeleted();
   }
 
+  // Une réponse dont le commentaire n'est pas chargé s'affiche au premier niveau.
+  const threads = (comments ?? []).filter((c) => !c.parent_id || !comments!.some((p) => p.id === c.parent_id));
+  const row = (c: Comment) => (
+    <div className="flex gap-2">
+      <Avatar name={c.author?.display_name ?? "?"} path={c.author?.avatar_path} size={32} />
+      <div className="min-w-0">
+        <p className="rounded-2xl bg-muted px-3 py-2 text-sm break-words">
+          <strong className="block">{c.author?.display_name ?? t("Membre")}</strong><RichText text={c.content} />
+        </p>
+        <p className="flex gap-3 px-2 text-xs text-fg-soft">
+          <span>{ago(c.created_at, locale)}</span>
+          {c.parent_id !== undefined && <button type="button" className="font-semibold" onClick={() => reply(c)}>{t("Répondre")}</button>}
+          {(own || c.author_id === me.id) && <button type="button" onClick={() => void removeComment(c.id)}>{t("Supprimer")}</button>}
+        </p>
+      </div>
+    </div>
+  );
   const Visibility = visibility === "public" ? Globe : Users;
   const name = post.author?.display_name ?? t("Membre");
   const feeling = post.feeling ? FEELINGS[post.feeling] : undefined;
@@ -171,7 +203,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
         </header>
         {edit ? (
           <form onSubmit={save} className="space-y-2 px-4 pb-3">
-            <textarea autoFocus value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} maxLength={2000} rows={3} aria-label={t("Modifier la publication")} className={inputClass} />
+            <MentionField userId={me.id} autoFocus value={edit.content} onValue={(content) => setEdit({ ...edit, content })} maxLength={2000} rows={3} aria-label={t("Modifier la publication")} className={inputClass} />
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="ghost" aria-label={t("Changer la visibilité")} onClick={() => setEdit({ ...edit, visibility: edit.visibility === "friends" ? "public" : "friends" })}>
                 {edit.visibility === "friends" ? <><Users size={18} aria-hidden />{" "}{t("Contacts")}</> : <><Globe size={18} aria-hidden />{" "}{t("Tous les membres")}</>}
@@ -182,7 +214,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
             </div>
           </form>
         ) : (
-          text && <p className="px-4 pb-3 break-words whitespace-pre-wrap">{text}</p>
+          text && <p className="px-4 pb-3 break-words whitespace-pre-wrap"><RichText text={text} /></p>
         )}
         {post.image_path && (image
           // eslint-disable-next-line @next/next/no-img-element
@@ -210,23 +242,21 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
         {error && <div className="px-4 pb-3"><Notice kind="error">{error}</Notice></div>}
         {comments && (
           <div className="space-y-3 border-t border-line p-4">
-            {comments.map((c) => (
-              <div key={c.id} className="flex gap-2">
-                <Avatar name={c.author?.display_name ?? "?"} path={c.author?.avatar_path} size={32} />
-                <div className="min-w-0">
-                  <p className="rounded-2xl bg-muted px-3 py-2 text-sm break-words">
-                    <strong className="block">{c.author?.display_name ?? t("Membre")}</strong>{c.content}
-                  </p>
-                  <p className="flex gap-3 px-2 text-xs text-fg-soft">
-                    <span>{ago(c.created_at, locale)}</span>
-                    {(own || c.author_id === me.id) && <button type="button" onClick={() => void removeComment(c.id)}>{t("Supprimer")}</button>}
-                  </p>
-                </div>
+            {threads.map((c) => (
+              <div key={c.id} className="space-y-2">
+                {row(c)}
+                {comments.filter((r) => r.parent_id === c.id).map((r) => <div key={r.id} className="pl-10">{row(r)}</div>)}
               </div>
             ))}
-            <form onSubmit={comment} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} enterKeyHint="send" aria-label={t("Votre commentaire")} placeholder={t("Écrire un commentaire")} className={cn(inputClass, "rounded-full")} />
-              <button type="submit" disabled={!draft.trim() || sending} className="px-2 text-sm font-bold text-brand disabled:opacity-40">{t("Envoyer")}</button>
+            {replying && (
+              <p className="flex items-center gap-2 text-xs text-fg-soft">
+                {t("Réponse à {name}", { name: replying.author?.display_name ?? t("Membre") })}
+                <button type="button" className="font-semibold text-brand" onClick={() => { setReplying(null); setDraft(""); }}>{t("Annuler")}</button>
+              </p>
+            )}
+            <form onSubmit={comment} className="flex items-start gap-2">
+              <MentionField userId={me.id} single id={`comment-${post.id}`} value={draft} onValue={setDraft} maxLength={1000} enterKeyHint="send" aria-label={t("Votre commentaire")} placeholder={t("Écrire un commentaire")} className={cn(inputClass, "resize-none rounded-3xl")} />
+              <button type="submit" disabled={!draft.trim() || sending} className="min-h-11 px-2 text-sm font-bold text-brand disabled:opacity-40">{t("Envoyer")}</button>
             </form>
           </div>
         )}

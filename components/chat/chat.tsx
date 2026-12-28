@@ -16,6 +16,7 @@ import { NicknameDialog } from "./nickname-dialog";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { RichText } from "@/components/ui/rich-text";
 import { useCall } from "@/components/call/call-provider";
 import { formatDate } from "@/lib/i18n";
 import { VoiceRecorder, voiceType } from "./voice-recorder";
@@ -32,13 +33,6 @@ const MENU = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm fo
 type Reaction = { message_id: string; user_id: string; emoji: string };
 
 const CALL = /^(📞|📹) (✖|\d+:\d\d)$/u;
-
-function Linked({ text }: { text: string }) {
-  // Les morceaux d'indice impair sont les adresses capturées.
-  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
-    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline">{part}</a> : part,
-  );
-}
 
 export function Chat({ userId, conversation, canPost: allowed, members, me }: {
   userId: string;
@@ -87,6 +81,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
   const lastTyping = useRef(0);
   const bottom = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(new Set<string>());
   const id = conversation.id;
 
@@ -338,6 +333,13 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
       : `${icon} ${t(video ? "Appel vidéo" : "Appel vocal")} · ${lasted}`;
   };
   const byId = new Map(messages.map((m) => [m.id, m]));
+  const nameOf = (sender: string) => (sender === userId ? t("Vous") : nicknames[sender] ?? (group ? people.get(sender)?.display_name : conversation.display_name) ?? t("Membre"));
+  const startReply = (message: Message) => {
+    setReplyTo(message);
+    setEditing(null);
+    setSelected(null);
+    input.current?.focus();
+  };
   const day = (date: string) => formatDate(locale, date, "full");
   const time = (date: string) => new Date(date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   const lastSeen = seenAt === null ? undefined : [...messages].reverse().find((m) => m.sender_id === userId && !m.state && Date.parse(seenAt) >= Date.parse(m.created_at))?.id;
@@ -428,7 +430,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
           const authorName = nicknames[m.sender_id] ?? author?.display_name ?? t("Membre");
           const first = newDay || !previous || previous.sender_id !== m.sender_id;
           return (
-            <article key={m.id} className={cn("flex flex-col", mine ? "items-end" : "items-start", last ? "pb-2" : "pb-0.5")}>
+            <article key={m.id} id={`m-${m.id}`} className={cn("flex flex-col", mine ? "items-end" : "items-start", last ? "pb-2" : "pb-0.5")}>
               {newDay && <p className="w-full py-3 text-center text-xs font-semibold text-fg-soft first-letter:uppercase">{day(m.created_at)}</p>}
               {open && usable && reactions && (canPost || group) && (
                 <div role="group" aria-label={t("Réagir")} className="mb-1 flex gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-lg">
@@ -447,9 +449,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
                   className={cn("max-w-[75vw] rounded-3xl px-4 py-2 sm:max-w-md", mine ? "bg-brand text-on-brand" : "bg-muted", shown.length > 0 && "mb-2")}
                 >
                   {m.reply_to && !m.deleted_at && (
-                    <p className="mb-1 line-clamp-2 border-l-2 border-current pl-2 text-xs opacity-80">
-                      {quoted ? quoted.deleted_at ? t("Message supprimé") : quoted.content || quoted.attachment_name : t("Réponse à un message plus ancien")}
-                    </p>
+                    <button type="button" disabled={!quoted} className="mb-1 block w-full border-l-2 border-current pl-2 text-left text-xs opacity-80"
+                      onClick={(e) => { e.stopPropagation(); document.getElementById(`m-${m.reply_to}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>
+                      {quoted && <strong className="block">{nameOf(quoted.sender_id)}</strong>}
+                      <span className="line-clamp-2">{quoted ? quoted.deleted_at ? t("Message supprimé") : quoted.content || quoted.attachment_name : t("Réponse à un message plus ancien")}</span>
+                    </button>
                   )}
                   {m.deleted_at ? (
                     <p className="italic opacity-80">{t("Message supprimé")}</p>
@@ -457,7 +461,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
                     <>
                       {m.attachment_path && <Attachment message={m} />}
                       {m.file && !m.attachment_path && <p className="text-sm">📎 {m.attachment_name}</p>}
-                      {m.content && <p className="break-words whitespace-pre-wrap">{CALL.test(m.content) ? callText(m.content) : <Linked text={m.content} />}</p>}
+                      {m.content && <p className="break-words whitespace-pre-wrap">{CALL.test(m.content) ? callText(m.content) : <RichText text={m.content} />}</p>}
                     </>
                   )}
                   {shown.length > 0 && (
@@ -468,6 +472,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
                     </p>
                   )}
                 </div>
+                {usable && canPost && (
+                  <button type="button" aria-label={t("Répondre")} onClick={() => startReply(m)} className="-mx-1 grid size-8 shrink-0 place-items-center self-center rounded-full text-fg-soft opacity-60 hover:bg-muted hover:opacity-100">
+                    <Reply size={16} aria-hidden />
+                  </button>
+                )}
                 {usable && (
                   <button type="button" aria-label={t("Actions du message")} aria-expanded={open} onClick={toggle} className="grid size-8 shrink-0 place-items-center self-center rounded-full text-fg-soft opacity-40 hover:bg-muted focus:opacity-100 group-hover:opacity-100">
                     <MoreHorizontal size={16} aria-hidden />
@@ -493,7 +502,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
               {open && usable && (
                 <div className="flex gap-4 px-9 text-sm font-semibold text-fg-soft [&>button]:min-h-10">
                   {canPost && (
-                    <button type="button" className="inline-flex items-center gap-1" onClick={() => { setReplyTo(m); setEditing(null); setSelected(null); }}>
+                    <button type="button" className="inline-flex items-center gap-1" onClick={() => startReply(m)}>
                       <Reply size={14} aria-hidden />{t("Répondre")}
                     </button>
                   )}
@@ -518,7 +527,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
             {(replyTo || editing || file) && (
               <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-1 text-sm">
                 <span className="min-w-0 flex-1 truncate">
-                  {editing ? t("Modification du message") : replyTo ? t("Réponse à : {text}", { text: replyTo.content || replyTo.attachment_name || "" }) : ""}
+                  {editing ? t("Modification du message") : replyTo ? `${replyTo.sender_id === userId ? t("Réponse à vous-même") : t("Réponse à {name}", { name: nameOf(replyTo.sender_id) })} : ${replyTo.content || replyTo.attachment_name || ""}` : ""}
                   {file && ` 📎 ${file.name}`}
                 </span>
                 <button type="button" aria-label={t("Annuler")} className="p-1" onClick={() => { if (editing) setDraft(""); setEditing(null); setReplyTo(null); setFile(null); }}>
@@ -552,7 +561,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
                   </>
                 )}
                 <textarea
-                  value={draft} rows={1} maxLength={4000} aria-label={t("Votre message")} placeholder="Aa"
+                  ref={input} value={draft} rows={1} maxLength={4000} aria-label={t("Votre message")} placeholder="Aa"
                   className={cn(inputClass, "max-h-32 min-w-0 flex-1 resize-none rounded-3xl")}
                   onChange={(e) => onType(e.target.value)}
                   onKeyDown={(e) => {

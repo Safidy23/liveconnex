@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AVATAR_TYPES, checkFile } from "@/lib/validations";
 import type { ProfileSummary } from "@/types/database";
 import { useT } from "@/lib/i18n/client";
+import { MentionField } from "./mention-field";
 import { NO_EXTRAS, TagPicker, type Extras } from "./tag-picker";
 
 export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished: () => void }) {
@@ -82,7 +83,7 @@ export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished:
       <form onSubmit={publish} className="space-y-3">
         <div className="flex gap-3">
           <Avatar name={me.display_name} path={me.avatar_path} size={44} />
-          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={2} aria-label={t("Nouvelle publication")} placeholder={t("Quoi de neuf ?")} className="w-full resize-none rounded-2xl bg-muted px-4 py-2.5 text-base" />
+          <MentionField userId={me.id} value={text} onValue={setText} maxLength={2000} rows={2} aria-label={t("Nouvelle publication")} placeholder={t("Quoi de neuf ?")} className="w-full resize-none rounded-2xl bg-muted px-4 py-2.5 text-base" />
         </div>
         {photo && (
           <div className="relative">

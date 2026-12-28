@@ -1,5 +1,6 @@
 "use client";
 
+import { RichText } from "@/components/ui/rich-text";
 import { Eye, MessageSquare, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { relationAction } from "@/app/(app)/actions";
@@ -135,14 +136,14 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
               <img src={images[story.image_path]} alt={story.content || t("Photo")} className="size-full object-contain" />
             )
           ) : (
-            <p className="px-8 text-center text-2xl font-bold break-words whitespace-pre-wrap">{story.content}</p>
+            <p className="px-8 text-center text-2xl font-bold break-words whitespace-pre-wrap"><RichText text={story.content} /></p>
           )}
         </div>
         <button type="button" aria-label={t("Story précédente")} onClick={() => go(-1)} className="absolute top-24 bottom-24 left-0 w-1/3" />
         <button type="button" aria-label={t("Story suivante")} onClick={() => go(1)} className="absolute top-24 right-0 bottom-24 w-2/3" />
 
         <div className="absolute inset-x-0 bottom-0 z-10 space-y-2 bg-gradient-to-t from-black/70 to-transparent p-4 text-center">
-          {story.image_path && story.content && <p className="break-words">{story.content}</p>}
+          {story.image_path && story.content && <p className="break-words"><RichText text={story.content} /></p>}
           {(feeling || tagged.length > 0) && (
             <p className="text-sm font-semibold break-words">
               {feeling && `${feeling[0]} ${t(feeling[1])} `}

@@ -18,7 +18,7 @@ const FILTERS: { id: string; label: string; types: Notification["type"][] | null
   { id: "messages", label: "Messages", types: ["message"] },
   { id: "requests", label: "Demandes", types: ["friend_request"] },
   { id: "accepted", label: "Acceptées", types: ["friend_accepted"] },
-  { id: "mentions", label: "Mentions", types: ["post_tag", "story_tag"] },
+  { id: "mentions", label: "Mentions", types: ["post_tag", "story_tag", "mention", "comment_reply"] },
 ];
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ type?: string; page?: string }> }) {
