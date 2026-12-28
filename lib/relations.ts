@@ -29,3 +29,32 @@ export async function getProfiles(ids: string[]) {
 
 /** Retire les caractères qui ont un sens dans un filtre PostgREST ou LIKE. */
 export const cleanSearch = (q: string) => q.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().slice(0, 50);
+
+export type Suggestion = ProfileSummary & { mutual: number };
+
+/** Suggestions et amis en commun. Sans la migration « friends », les derniers inscrits sont proposés. */
+export async function getSuggestions(relations: Awaited<ReturnType<typeof getRelations>>): Promise<Suggestion[]> {
+  const { supabase, user } = await requireUser();
+  const { data, error } = await supabase.rpc("friend_suggestions", { max_results: 24 });
+  if (!error) return (data as Suggestion[]).map((p) => ({ ...p, mutual: Number(p.mutual) }));
+  if (error.code !== "PGRST202") throw new Error("Chargement des suggestions impossible");
+
+  const known = new Set([
+    user.id,
+    ...relations.friendIds,
+    ...relations.blockedIds,
+    ...relations.incoming.map((r) => r.sender_id),
+    ...relations.outgoing.map((r) => r.receiver_id),
+  ]);
+  const recent = await supabase.from("profiles").select(SUMMARY).order("created_at", { ascending: false }).limit(100);
+  if (recent.error) throw new Error("Chargement des suggestions impossible");
+  return (recent.data as ProfileSummary[]).filter((p) => !known.has(p.id)).slice(0, 24).map((p) => ({ ...p, mutual: 0 }));
+}
+
+export async function getMutualCounts(ids: string[]) {
+  if (!ids.length) return new Map<string, number>();
+  const { supabase } = await requireUser();
+  // Information secondaire : en cas d'échec (migration absente), la page s'affiche sans elle.
+  const { data } = await supabase.rpc("mutual_friend_counts", { ids });
+  return new Map(((data ?? []) as { id: string; mutual: number }[]).map((r) => [r.id, Number(r.mutual)]));
+}

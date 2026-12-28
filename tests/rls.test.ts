@@ -161,6 +161,25 @@ describe("profils, notifications, fichiers, canaux", () => {
   });
 });
 
+describe("amis en commun et suggestions", () => {
+  const D = "00000000-0000-4000-8000-00000000000d";
+
+  it("compte les amis en commun sans proposer les contacts ni soi-même", async () => {
+    await db.query("insert into auth.users values ($1, $2)", [D, { username: "dora" }]);
+    // B et D deviennent contacts : D a un ami en commun avec A (B).
+    await as(D, "insert into friend_requests (receiver_id) values ($1)", [B]);
+    const [{ id }] = await as<{ id: string }>(B, "select id from friend_requests where sender_id = $1", [D]);
+    await as(B, "select accept_friend_request($1)", [id]);
+
+    const found = await as<{ id: string; mutual: number }>(A, "select * from friend_suggestions()");
+    expect(found.map((r) => r.id).sort()).toEqual([C, D]);
+    expect(found[0]).toMatchObject({ id: D });
+    expect(Number(found[0].mutual)).toBe(1);
+    const counts = await as<{ id: string; mutual: number }>(A, "select * from mutual_friend_counts($1)", [[D, C]]);
+    expect(counts.map((r) => [r.id, Number(r.mutual)])).toEqual([[D, 1]]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 
