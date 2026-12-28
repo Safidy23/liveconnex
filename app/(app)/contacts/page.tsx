@@ -107,7 +107,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
               <h2 className="font-bold">{t("Demandes reçues")} <span className="text-fg-soft">({incoming.length})</span></h2>
               <ul className={LIST}>
                 {people(incoming.map((r) => r.sender_id)).map((p) => (
-                  <PersonCard key={p.id} person={p} note={note(mutual.get(p.id))}>
+                  <PersonCard key={p.id} person={p} note={note(mutual.get(p.id))} message={incoming.find((r) => r.sender_id === p.id)?.message}>
                     <RelationActions id={p.id} relations={relations} block />
                   </PersonCard>
                 ))}

@@ -180,6 +180,21 @@ describe("amis en commun et suggestions", () => {
   });
 });
 
+describe("invitation avec message", () => {
+  const E = "00000000-0000-4000-8000-00000000000e";
+  const F = "00000000-0000-4000-8000-00000000000f";
+
+  it("le message n'arrive dans la conversation qu'après acceptation", async () => {
+    await db.query("insert into auth.users values ($1, $2), ($3, $4)", [E, { username: "eric" }, F, { username: "fara" }]);
+    await as(E, "insert into friend_requests (receiver_id, message) values ($1, 'on se connaît')", [F]);
+    expect(await as(F, "select * from messages")).toHaveLength(0);
+    const [{ id }] = await as<{ id: string }>(F, "select id from friend_requests");
+    await as(F, "select accept_friend_request($1)", [id]);
+    expect(await as(F, "select sender_id, content from messages")).toEqual([{ sender_id: E, content: "on se connaît" }]);
+    await db.query("delete from auth.users where id in ($1, $2)", [E, F]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

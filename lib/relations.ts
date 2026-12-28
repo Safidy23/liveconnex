@@ -8,13 +8,14 @@ export async function getRelations() {
   const { supabase, user } = await requireUser();
   const [friendships, requests, blocks] = await Promise.all([
     supabase.from("friendships").select("user_low, user_high"),
-    supabase.from("friend_requests").select("id, sender_id, receiver_id").order("created_at", { ascending: false }),
+    supabase.from("friend_requests").select("*").order("created_at", { ascending: false }),
     supabase.from("user_blocks").select("blocked_id"),
   ]);
   if (friendships.error || requests.error || blocks.error) throw new Error("Chargement des contacts impossible");
   const friendIds = friendships.data.map((f) => (f.user_low === user.id ? f.user_high : f.user_low) as string);
-  const incoming = requests.data.filter((r) => r.receiver_id === user.id);
-  const outgoing = requests.data.filter((r) => r.sender_id === user.id);
+  const rows = requests.data as { id: string; sender_id: string; receiver_id: string; message?: string | null }[];
+  const incoming = rows.filter((r) => r.receiver_id === user.id);
+  const outgoing = rows.filter((r) => r.sender_id === user.id);
   const blockedIds = blocks.data.map((b) => b.blocked_id as string);
   return { friendIds, incoming, outgoing, blockedIds };
 }

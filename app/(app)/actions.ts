@@ -43,6 +43,18 @@ export async function relationAction(
   if (error) return { error: FAILED };
 }
 
+/** Demande de contact accompagnée d'un message, visible par la personne invitée. */
+export async function sendInvitation(target: string, message: string): Promise<{ error: string } | void> {
+  const value = id.parse(target);
+  const text = z.string().trim().min(1).max(300).safeParse(message);
+  if (!text.success) return { error: "Écrivez un message (300 caractères maximum)." };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.from("friend_requests").insert({ receiver_id: value, message: text.data });
+  if (error?.code === "PGRST204") return { error: "Les invitations avec message ne sont pas encore activées." };
+  revalidatePath("/", "layout");
+  if (error) return { error: FAILED };
+}
+
 export async function reportUser(_: FormState, form: FormData): Promise<FormState> {
   const parsed = reportSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Décrivez le problème (5 à 1000 caractères)." };
