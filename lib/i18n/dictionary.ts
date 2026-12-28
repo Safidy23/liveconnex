@@ -129,7 +129,6 @@ export const dictionary: Record<string, [string, string]> = {
   "Mes contacts": ["My contacts", "Ny namako"],
   "{count} contact": ["{count} contact", "namana {count}"],
   "{count} contacts": ["{count} contacts", "namana {count}"],
-  "Conversations récentes": ["Recent conversations", "Resaka farany"],
   "Écrire à {name}": ["Message {name}", "Hanoratra an'i {name}"],
   "Invitez vos proches": ["Invite your friends", "Asao ny havana aman-tsakaiza"],
   "LIVE CONNEX est plus agréable à plusieurs.": ["LIVE CONNEX is better together.", "Mahafinaritra kokoa ny LIVE CONNEX rehefa maro."],

@@ -1,7 +1,5 @@
 import { FolderOpen, MessageSquarePlus, Search, UserRoundSearch, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { ConversationList } from "@/components/chat/conversation-list";
-import { ContactStrip } from "@/components/contacts/contact-strip";
 import { InviteCard } from "@/components/feed/invite-card";
 import { PostFeed } from "@/components/feed/post-feed";
 import { StoryBar } from "@/components/story/story-bar";
@@ -37,8 +35,8 @@ export default async function HomePage() {
   const t = await getT();
   const { profile } = await requireUser();
   const [conversations, relations] = await Promise.all([listConversations(), getRelations()]);
-  const { friendIds, incoming } = relations;
-  const profiles = await getProfiles([...friendIds.slice(0, 20), ...incoming.slice(0, 3).map((r) => r.sender_id)]);
+  const { incoming } = relations;
+  const profiles = await getProfiles(incoming.slice(0, 3).map((r) => r.sender_id));
   const unread = conversations.reduce((total, c) => total + Number(c.unread), 0);
   const today = formatDate(await getLocale(), new Date(), "full");
   const summary = unread ? t(unread > 1 ? "{count} messages non lus" : "{count} message non lu", { count: unread }) : t("Vous êtes à jour");
@@ -93,18 +91,6 @@ export default async function HomePage() {
           </ul>
         </section>
       )}
-
-      <section className="space-y-2">
-        <Title href="/contacts" link={t(friendIds.length > 1 ? "{count} contacts" : "{count} contact", { count: friendIds.length })}>{t("Mes contacts")}</Title>
-        <Card className="p-0!">
-          <ContactStrip people={friendIds.slice(0, 20).flatMap((id) => profiles.get(id) ?? [])} />
-        </Card>
-      </section>
-
-      <section className="space-y-2">
-        <Title href="/messages" link={t("Tout voir")}>{t("Conversations récentes")}</Title>
-        <ConversationList items={conversations.slice(0, 3)} />
-      </section>
 
       <InviteCard username={profile.username} />
       <PostFeed me={me} />
