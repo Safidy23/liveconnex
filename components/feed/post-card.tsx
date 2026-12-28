@@ -10,6 +10,7 @@ import { ago, AUTHOR, EMOJIS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { ShareButton } from "./share-button";
+import { FEELINGS } from "@/lib/feelings";
 
 type Comment = { id: string; author_id: string; content: string; created_at: string; author: ProfileSummary | null };
 
@@ -91,6 +92,8 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
 
   const Visibility = post.visibility === "public" ? Globe : Users;
   const name = post.author?.display_name ?? t("Membre");
+  const feeling = post.feeling ? FEELINGS[post.feeling] : undefined;
+  const tagged = (post.post_tags ?? []).flatMap((tag) => tag.user ?? []);
 
   return (
     <Card className="overflow-hidden p-0!">
@@ -99,6 +102,19 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
           <Avatar name={name} path={post.author?.avatar_path} size={44} />
           <div className="min-w-0 flex-1">
             <Link href={own ? "/profile" : `/u/${post.author?.username}`} className="block truncate font-semibold">{name}</Link>
+            {(feeling || tagged.length > 0) && (
+              <p className="text-sm break-words text-fg-soft">
+                {feeling && <span>{feeling[0]} {t(feeling[1])} </span>}
+                {tagged.length > 0 && (
+                  <span>
+                    {t("avec")}{" "}
+                    {tagged.map((person, i) => (
+                      <span key={person.id}>{i > 0 && ", "}<Link href={`/u/${person.username}`} className="font-semibold text-fg">{person.display_name}</Link></span>
+                    ))}
+                  </span>
+                )}
+              </p>
+            )}
             <p className="flex items-center gap-1 text-xs text-fg-soft">
               <span suppressHydrationWarning>{ago(post.created_at, locale)}</span> ·
               <Visibility size={12} aria-label={post.visibility === "public" ? t("Tous les membres") : t("Contacts")} />

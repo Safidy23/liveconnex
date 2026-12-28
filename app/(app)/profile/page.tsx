@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { AccountSecurity } from "@/components/profile/account-security";
+import { CopyProfileLink } from "@/components/profile/copy-profile-link";
 import { ProfileEditor } from "@/components/profile/profile-editor";
 import { requireUser } from "@/lib/supabase/server";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -19,6 +20,7 @@ export default async function ProfilePage() {
     <>
       <PageHeader title={t("Mon profil")} />
       <ProfileEditor profile={profile} since={since} stats={{ contacts: contacts.count ?? 0, files: files.count ?? 0 }} />
+      <CopyProfileLink username={profile.username} />
       <AccountSecurity email={user.email ?? ""} />
     </>
   );

@@ -5,7 +5,7 @@ import { Button, Empty, Notice } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
 import { Composer } from "./composer";
 import { PostCard } from "./post-card";
-import { AUTHOR, type Post } from "./types";
+import { POST_SELECT, POST_SELECT_TAGS, type Post } from "./types";
 import type { ProfileSummary } from "@/types/database";
 import { useT } from "@/lib/i18n/client";
 
@@ -13,13 +13,12 @@ const PAGE = 10;
 
 async function fetchPosts(before?: string) {
   const supabase = createClient();
-  let query = supabase
-    .from("posts")
-    .select(`*, ${AUTHOR.replace("%", "posts")}, post_reactions(user_id, emoji), post_comments(count)`)
-    .order("created_at", { ascending: false })
-    .limit(PAGE);
-  if (before) query = query.lt("created_at", before);
-  const { data, error } = await query;
+  const run = (columns: string) => {
+    const query = supabase.from("posts").select(columns).order("created_at", { ascending: false }).limit(PAGE);
+    return before ? query.lt("created_at", before) : query;
+  };
+  let { data, error } = await run(POST_SELECT_TAGS);
+  if (error?.code === "PGRST200") ({ data, error } = await run(POST_SELECT));
   if (error) return { error: error.code };
   const posts = data as unknown as Post[];
   const paths = posts.flatMap((p) => (p.image_path ? [p.image_path] : []));

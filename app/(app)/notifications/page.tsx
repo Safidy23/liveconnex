@@ -12,13 +12,14 @@ import { getLocale, getT } from "@/lib/i18n/server";
 export const generateMetadata = async () => ({ title: (await getT())("Notifications") });
 const PAGE = 20;
 
-const FILTERS = [
-  { id: "all", label: "Toutes", type: null },
-  { id: "unread", label: "Non lues", type: null },
-  { id: "messages", label: "Messages", type: "message" },
-  { id: "requests", label: "Demandes", type: "friend_request" },
-  { id: "accepted", label: "Acceptées", type: "friend_accepted" },
-] as const;
+const FILTERS: { id: string; label: string; types: Notification["type"][] | null }[] = [
+  { id: "all", label: "Toutes", types: null },
+  { id: "unread", label: "Non lues", types: null },
+  { id: "messages", label: "Messages", types: ["message"] },
+  { id: "requests", label: "Demandes", types: ["friend_request"] },
+  { id: "accepted", label: "Acceptées", types: ["friend_accepted"] },
+  { id: "mentions", label: "Mentions", types: ["post_tag", "story_tag"] },
+];
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ type?: string; page?: string }> }) {
   const t = await getT();
@@ -30,11 +31,11 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   let query = supabase
     .from("notifications")
-    .select(`id, type, conversation_id, read_at, created_at, actor:profiles!notifications_actor_id_fkey(${SUMMARY})`)
+    .select(`*, actor:profiles!notifications_actor_id_fkey(${SUMMARY})`)
     .order("created_at", { ascending: false })
     .range(page * PAGE, page * PAGE + PAGE);
   if (filter.id === "unread") query = query.is("read_at", null);
-  if (filter.type) query = query.eq("type", filter.type);
+  if (filter.types) query = query.in("type", filter.types);
 
   const [list, unread, relations] = await Promise.all([
     query,
@@ -44,7 +45,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   if (list.error || unread.error) throw new Error("Chargement des notifications impossible");
   const rows = list.data as unknown as Notification[];
   const count = (f: (typeof FILTERS)[number]) =>
-    f.id === "all" ? 0 : unread.data.filter((n) => !f.type || n.type === f.type).length;
+    f.id === "all" ? 0 : unread.data.filter((n) => !f.types || f.types.includes(n.type as Notification["type"])).length;
 
   const today = formatDate(locale, new Date(), "full");
   const items: NotificationItem[] = rows.slice(0, PAGE).map((n) => ({
@@ -61,7 +62,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   return (
     <>
       <PageHeader title={t("Notifications")}>
-        {count(filter.id === "all" ? FILTERS[1] : filter) > 0 && <MarkAllRead type={filter.type} />}
+        {count(filter.id === "all" ? FILTERS[1] : filter) > 0 && <MarkAllRead types={filter.types} />}
       </PageHeader>
       <nav aria-label={t("Filtrer par type")} className="flex flex-wrap gap-2">
         {FILTERS.map((f) => {

@@ -148,6 +148,18 @@ describe("appels", () => {
   });
 });
 
+describe("identification des amis", () => {
+  it("l'auteur identifie ses contacts seulement, qui reçoivent une alerte", async () => {
+    const [{ id }] = await as<{ id: string }>(A, "insert into posts (content, feeling) values ('ensemble', 'party') returning id");
+    await expect(as(A, "insert into post_tags values ($1, $2)", [id, C])).rejects.toThrow("row-level security");
+    await expect(as(B, "insert into post_tags values ($1, $2)", [id, A])).rejects.toThrow("row-level security");
+    await as(A, "insert into post_tags values ($1, $2)", [id, B]);
+    expect(await as(B, "select type from notifications where post_id = $1", [id])).toEqual([{ type: "post_tag" }]);
+    expect(await as(C, "select * from post_tags")).toHaveLength(0);
+    await as(A, "delete from posts where id = $1", [id]);
+  });
+});
+
 describe("profils, notifications, fichiers, canaux", () => {
   it("on ne modifie que son profil", async () => {
     await as(C, "update profiles set bio = 'pirate' where id = $1", [A]);

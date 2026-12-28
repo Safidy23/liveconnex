@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { MessageButton } from "@/components/contacts/message-button";
 import { RelationActions } from "@/components/contacts/relation-actions";
 import { RelationButton } from "@/components/contacts/relation-button";
+import { CopyProfileLink } from "@/components/profile/copy-profile-link";
 import { ReportForm } from "@/components/profile/report-form";
 import { Card } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -49,6 +50,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
       {(incoming?.message || outgoing?.message) && (
         <p className="rounded-xl bg-muted px-3 py-2 text-sm break-words">« {incoming?.message || outgoing?.message} »</p>
       )}
+      <CopyProfileLink username={person.username} />
       <ReportForm target={person.id} />
     </Card>
   );

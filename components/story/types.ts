@@ -8,6 +8,8 @@ export type Story = {
   background: number;
   created_at: string;
   author: ProfileSummary | null;
+  feeling?: string | null;
+  story_tags?: { user: ProfileSummary | null }[];
 };
 
 export type StoryGroup = { author: ProfileSummary; stories: Story[]; unseen: boolean };

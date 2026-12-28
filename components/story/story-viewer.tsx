@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
 import { BACKGROUNDS, type StoryGroup } from "./types";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { FEELINGS } from "@/lib/feelings";
 
 const DURATION = 6000;
 const STEP = 100;
@@ -32,6 +33,8 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
   const group = groups[position.group];
   const story = group?.stories[position.index];
   const own = story?.author_id === userId;
+  const feeling = story?.feeling ? FEELINGS[story.feeling] : undefined;
+  const tagged = (story?.story_tags ?? []).flatMap((tag) => tag.user?.display_name ?? []);
 
   const time = useRef(0);
   const advance = useRef(() => {});
@@ -140,6 +143,12 @@ export function StoryViewer({ groups, start, userId, images, onSeen, onDeleted, 
 
         <div className="absolute inset-x-0 bottom-0 z-10 space-y-2 bg-gradient-to-t from-black/70 to-transparent p-4 text-center">
           {story.image_path && story.content && <p className="break-words">{story.content}</p>}
+          {(feeling || tagged.length > 0) && (
+            <p className="text-sm font-semibold break-words">
+              {feeling && `${feeling[0]} ${t(feeling[1])} `}
+              {tagged.length > 0 && t("avec {names}", { names: tagged.join(", ") })}
+            </p>
+          )}
           {own ? (
             <details onToggle={(e) => setPaused(e.currentTarget.open)}>
               <summary className="flex cursor-pointer list-none items-center justify-center gap-2 text-sm font-semibold">

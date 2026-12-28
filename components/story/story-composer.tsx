@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AVATAR_TYPES, checkFile } from "@/lib/validations";
 import { BACKGROUNDS } from "./types";
 import { useT } from "@/lib/i18n/client";
+import { NO_EXTRAS, TagPicker, type Extras } from "@/components/feed/tag-picker";
 
 export function StoryComposer({ userId, onClose, onPublished }: { userId: string; onClose: () => void; onPublished: () => void }) {
   const t = useT();
@@ -17,6 +18,7 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
   const [text, setText] = useState("");
   const [background, setBackground] = useState(0);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,10 +54,17 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
         return setError(t("Envoi de la photo impossible."));
       }
     }
-    const { error } = await supabase.from("stories").insert({ content: text.trim(), image_path: path, background });
+    const { data: created, error } = await supabase
+      .from("stories")
+      .insert({ content: text.trim(), image_path: path, background, ...(extras.feeling && { feeling: extras.feeling }) })
+      .select("id")
+      .single();
+    // La story est déjà publiée : un échec d'identification ne l'annule pas.
+    if (!error && extras.tagged.length) await supabase.from("story_tags").insert(extras.tagged.map((f) => ({ story_id: created.id, user_id: f.id })));
     setBusy(false);
     if (error) {
       if (path) await supabase.storage.from("story-media").remove([path]);
+      if (error.code === "PGRST204") return setError(t("Le statut et les identifications ne sont pas encore activés."));
       return setError(error.message.includes("rate_limited") ? t("Limite de 30 stories par jour atteinte.") : t("Publication impossible."));
     }
     onPublished();
@@ -76,6 +85,7 @@ export function StoryComposer({ userId, onClose, onPublished }: { userId: string
             placeholder={photo ? t("Ajouter une légende") : t("Écrivez quelque chose")}
             className={cn("w-full resize-none bg-transparent px-6 text-center font-bold text-white outline-none placeholder:text-white/70", photo ? "absolute bottom-0 bg-black/50 py-3 text-base" : "text-2xl")} />
         </div>
+        <div className="max-h-[35%] shrink-0 overflow-y-auto"><TagPicker userId={userId} value={extras} onChange={setExtras} /></div>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex items-center gap-2">
           <input ref={picker} type="file" hidden accept={AVATAR_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />

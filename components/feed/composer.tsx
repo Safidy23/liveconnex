@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AVATAR_TYPES, checkFile } from "@/lib/validations";
 import type { ProfileSummary } from "@/types/database";
 import { useT } from "@/lib/i18n/client";
+import { NO_EXTRAS, TagPicker, type Extras } from "./tag-picker";
 
 export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished: () => void }) {
   const t = useT();
@@ -17,6 +18,7 @@ export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished:
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [visibility, setVisibility] = useState<"friends" | "public">("friends");
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,12 +56,22 @@ export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished:
         return setError(t("Envoi de la photo impossible."));
       }
     }
-    const { error } = await supabase.from("posts").insert({ content, image_path: path, visibility });
+    const { data: created, error } = await supabase
+      .from("posts")
+      .insert({ content, image_path: path, visibility, ...(extras.feeling && { feeling: extras.feeling }) })
+      .select("id")
+      .single();
+    const tags = !error && extras.tagged.length
+      ? await supabase.from("post_tags").insert(extras.tagged.map((f) => ({ post_id: created.id, user_id: f.id })))
+      : null;
     setBusy(false);
     if (error) {
       if (path) await supabase.storage.from("post-media").remove([path]);
+      if (error.code === "PGRST204") return setError(t("Le statut et les identifications ne sont pas encore activés."));
       return setError(error.message.includes("rate_limited") ? t("Trop de publications. Réessayez plus tard.") : t("Publication impossible."));
     }
+    if (tags?.error) setError(t("Publié, mais les amis n’ont pas pu être identifiés."));
+    setExtras(NO_EXTRAS);
     setText("");
     clearPhoto();
     onPublished();
@@ -81,6 +93,7 @@ export function Composer({ me, onPublished }: { me: ProfileSummary; onPublished:
             </button>
           </div>
         )}
+        <TagPicker userId={me.id} value={extras} onChange={setExtras} />
         {error && <Notice kind="error">{error}</Notice>}
         <div className="flex flex-wrap items-center gap-2">
           <input ref={picker} type="file" hidden accept={AVATAR_TYPES.join(",")} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = ""; }} />

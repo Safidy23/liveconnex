@@ -14,13 +14,11 @@ import { useT } from "@/lib/i18n/client";
 async function fetchStories(userId: string) {
   const supabase = createClient();
   const now = new Date().toISOString();
+  const run = (columns: string) => supabase.from("stories").select(columns).gt("expires_at", now).order("created_at").limit(200);
+  const base = "*, author:profiles!stories_author_id_fkey(id, username, display_name, avatar_path)";
   const [stories, views] = await Promise.all([
-    supabase
-      .from("stories")
-      .select("id, author_id, content, image_path, background, created_at, author:profiles!stories_author_id_fkey(id, username, display_name, avatar_path)")
-      .gt("expires_at", now)
-      .order("created_at")
-      .limit(200),
+    // PGRST200 : identifications pas encore activées.
+    run(`${base}, story_tags(user:profiles(id, username, display_name, avatar_path))`).then((r) => (r.error?.code === "PGRST200" ? run(base) : r)),
     supabase.from("story_views").select("story_id").eq("viewer_id", userId),
   ]);
   if (stories.error) return { error: stories.error.code };

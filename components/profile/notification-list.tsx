@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCheck, MessageCircle, UserCheck, UserPlus, X } from "lucide-react";
+import { AtSign, CheckCheck, MessageCircle, UserCheck, UserPlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ago } from "@/components/feed/types";
@@ -16,16 +16,18 @@ const kinds = {
   message: { label: "vous a envoyé un message", icon: MessageCircle, color: "bg-brand" },
   friend_request: { label: "vous a envoyé une demande de contact", icon: UserPlus, color: "bg-accent" },
   friend_accepted: { label: "a accepté votre demande", icon: UserCheck, color: "bg-green-600" },
+  post_tag: { label: "vous a mentionné dans une publication", icon: AtSign, color: "bg-brand" },
+  story_tag: { label: "vous a mentionné dans une story", icon: AtSign, color: "bg-accent" },
 };
 
-export function MarkAllRead({ type }: { type: Notification["type"] | null }) {
+export function MarkAllRead({ types }: { types: readonly Notification["type"][] | null }) {
   const t = useT();
   const router = useRouter();
   const [failed, setFailed] = useState(false);
 
   async function mark() {
     let query = createClient().from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
-    if (type) query = query.eq("type", type);
+    if (types) query = query.in("type", [...types]);
     const { error } = await query;
     setFailed(!!error);
     router.refresh();
@@ -59,7 +61,10 @@ export function NotificationList({ userId, items }: { userId: string; items: Not
 
   async function openItem(n: Notification) {
     if (!n.read_at) await createClient().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);
-    router.push(n.type === "message" ? `/messages/${n.conversation_id}` : n.actor ? `/u/${n.actor.username}` : "/contacts");
+    if (n.type === "message") return router.push(`/messages/${n.conversation_id}`);
+    if (n.type === "post_tag") return router.push(`/posts/${n.post_id}`);
+    if (n.type === "story_tag") return router.push("/feed");
+    router.push(n.actor ? `/u/${n.actor.username}` : "/contacts");
   }
 
   async function remove(id: string) {
