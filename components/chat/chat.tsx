@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Reply, Search, Send, Smile, X } from "lucide-react";
+import { ArrowLeft, Clock, ImageIcon, Mic, MoreHorizontal, Paperclip, Phone, Reply, Search, Send, Smile, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
@@ -14,6 +14,7 @@ import { Attachment } from "./attachment";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useCall } from "@/components/call/call-provider";
 import { formatDate } from "@/lib/i18n";
 import { VoiceRecorder, voiceType } from "./voice-recorder";
 
@@ -27,6 +28,8 @@ const TOOL = "w-11 shrink-0 px-0!";
 
 type Reaction = { message_id: string; user_id: string; emoji: string };
 
+const CALL = /^(📞|📹) (✖|\d+:\d\d)$/u;
+
 function Linked({ text }: { text: string }) {
   // Les morceaux d'indice impair sont les adresses capturées.
   return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
@@ -37,6 +40,7 @@ function Linked({ text }: { text: string }) {
 export function Chat({ userId, conversation, canPost }: { userId: string; conversation: ConversationSummary; canPost: boolean }) {
   const t = useT();
   const locale = useLocale();
+  const call = useCall();
   // null : table absente, les réactions sont masquées.
   const [reactions, setReactions] = useState<Reaction[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -290,6 +294,14 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
     }
   }
 
+  // Trace d'un appel : « 📞 1:23 » ou « 📹 ✖ ».
+  const callText = (content: string) => {
+    const [icon, lasted] = content.split(" ");
+    const video = icon === "📹";
+    return lasted === "✖"
+      ? `${icon} ${t(video ? "Appel vidéo manqué" : "Appel vocal manqué")}`
+      : `${icon} ${t(video ? "Appel vidéo" : "Appel vocal")} · ${lasted}`;
+  };
   const byId = new Map(messages.map((m) => [m.id, m]));
   const day = (date: string) => formatDate(locale, date, "full");
   const time = (date: string) => new Date(date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -304,7 +316,13 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
           <h1 className="truncate font-bold">{conversation.display_name}</h1>
           <p className="text-xs text-fg-soft" aria-live="polite">{typing ? t("écrit…") : otherOnline ? t("en ligne") : `@${conversation.username}`}</p>
         </Link>
-        <Button variant="ghost" aria-label={t("Rechercher dans la conversation")} aria-expanded={query !== null} onClick={() => { setQuery(query === null ? "" : null); setFound([]); }}>
+        {canPost && (["audio", "video"] as const).map((kind) => (
+          <Button key={kind} variant="ghost" className="w-11 px-0! text-brand!" aria-label={t(kind === "audio" ? "Appel vocal" : "Appel vidéo")}
+            onClick={() => call(kind, { id: conversation.other_id, display_name: conversation.display_name, avatar_path: conversation.avatar_path }, id)}>
+            {kind === "audio" ? <Phone size={20} aria-hidden /> : <Video size={20} aria-hidden />}
+          </Button>
+        ))}
+        <Button variant="ghost" className="w-11 px-0!" aria-label={t("Rechercher dans la conversation")} aria-expanded={query !== null} onClick={() => { setQuery(query === null ? "" : null); setFound([]); }}>
           <Search size={18} aria-hidden />
         </Button>
       </header>
@@ -378,7 +396,7 @@ export function Chat({ userId, conversation, canPost }: { userId: string; conver
                     <>
                       {m.attachment_path && <Attachment message={m} />}
                       {m.file && !m.attachment_path && <p className="text-sm">📎 {m.attachment_name}</p>}
-                      {m.content && <p className="break-words whitespace-pre-wrap"><Linked text={m.content} /></p>}
+                      {m.content && <p className="break-words whitespace-pre-wrap">{CALL.test(m.content) ? callText(m.content) : <Linked text={m.content} />}</p>}
                     </>
                   )}
                   {shown.length > 0 && (

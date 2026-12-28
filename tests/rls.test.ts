@@ -134,6 +134,20 @@ describe("réactions aux messages", () => {
   });
 });
 
+describe("appels", () => {
+  it("entre contacts seulement, et seule la personne appelée répond", async () => {
+    await expect(
+      as(C, "insert into calls (callee_id, kind, offer) values ($1, 'audio', 'x')", [A]),
+    ).rejects.toThrow("row-level security");
+    await as(A, "insert into calls (callee_id, kind, offer) values ($1, 'video', 'x')", [B]);
+    expect(await as(C, "select * from calls")).toHaveLength(0);
+    await expect(as(A, "update calls set status = 'accepted', answer = 'y'")).rejects.toThrow("not_allowed");
+    await as(B, "update calls set status = 'accepted', answer = 'y'");
+    await as(A, "update calls set status = 'ended'");
+    await expect(as(B, "update calls set status = 'accepted'")).rejects.toThrow("call_ended");
+  });
+});
+
 describe("profils, notifications, fichiers, canaux", () => {
   it("on ne modifie que son profil", async () => {
     await as(C, "update profiles set bio = 'pirate' where id = $1", [A]);
