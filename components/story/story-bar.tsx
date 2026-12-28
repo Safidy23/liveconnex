@@ -75,6 +75,14 @@ export function StoryBar({ me }: { me: ProfileSummary }) {
   };
   const ring = (unseen: boolean) => cn("block rounded-full p-[3px]", unseen ? "bg-gradient-to-br from-brand to-accent" : "bg-line");
 
+  /** Nombre de stories actives, affiché sur le rond. */
+  const badge = (count: number) => (
+    <span className="pointer-events-none absolute -top-0.5 right-0 grid h-6 min-w-6 place-items-center rounded-full border-2 border-surface bg-brand px-1 text-xs font-bold text-on-brand">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{t("Nombre de stories : {count}", { count })}</span>
+    </span>
+  );
+
   return (
     <section aria-label={t("Stories")}>
       <Card className="p-0!">
@@ -83,13 +91,15 @@ export function StoryBar({ me }: { me: ProfileSummary }) {
             <button type="button" aria-label={mine ? t("Voir votre story") : t("Ajouter une story")} onClick={() => (mine ? open(mine) : setComposing(true))} className="active:scale-95">
               <span className={ring(!!mine)}><span className="block rounded-full border-2 border-surface"><Avatar name={me.display_name} path={me.avatar_path} size={60} /></span></span>
             </button>
+            {mine && badge(mine.stories.length)}
             <button type="button" aria-label={t("Nouvelle story")} onClick={() => setComposing(true)} className="absolute top-11 right-0 grid size-7 place-items-center rounded-full border-2 border-surface bg-brand text-on-brand">
               <Plus size={16} aria-hidden />
             </button>
             <span className="mt-1 block truncate text-xs">{t("Votre story")}</span>
           </li>
           {others.map((group) => (
-            <li key={group.author.id} className="w-[72px] shrink-0 text-center">
+            <li key={group.author.id} className="relative w-[72px] shrink-0 text-center">
+              {badge(group.stories.length)}
               <button type="button" aria-label={t(group.unseen ? "Story de {name} (nouvelle)" : "Story de {name}", { name: group.author.display_name })} onClick={() => open(group)} className="w-full active:scale-95">
                 <span className={cn(ring(group.unseen), "mx-auto w-fit")}><span className="block rounded-full border-2 border-surface"><Avatar name={group.author.display_name} path={group.author.avatar_path} size={60} /></span></span>
                 <span className="mt-1 block truncate text-xs">{group.author.display_name.split(" ")[0]}</span>

@@ -131,6 +131,7 @@ export const dictionary: Record<string, [string, string]> = {
   "Suggestions": ["Suggestions", "Soso-kevitra"],
   "Réponse à vous-même": ["Replying to yourself", "Mamaly ny tenanao"],
   "Amis": ["Friends", "Namana"],
+  "Nombre de stories : {count}": ["Number of stories: {count}", "Isan'ny story: {count}"],
   "Sécurité du compte": ["Account security", "Fiarovana ny kaonty"],
   "Une personne bloquée ne peut plus vous contacter ni voir vos contenus.": ["A blocked person can no longer contact you or see your content.", "Ny olona voasakana tsy afaka mifandray aminao na mahita ny ataonao."],
   "Personnes bloquées": ["Blocked people", "Olona voasakana"],
