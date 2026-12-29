@@ -415,6 +415,45 @@ describe("thèmes de discussion", () => {
   });
 });
 
+describe("discussions archivées et supprimées", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000070${n}`);
+  const [L, M, N] = ids;
+  let chat: string;
+  const state = (user: string) => as(user, "select archived, hidden from my_conversation_states()");
+  const contents = async (user: string) =>
+    (await as<{ content: string }>(user, "select content from messages where conversation_id = $1 order by created_at", [chat])).map((r) => r.content);
+  const say = (user: string, text: string) => as(user, "insert into messages (conversation_id, content) values ($1, $2)", [chat, text]);
+
+  it("pour soi seulement, et un nouveau message les fait revenir", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `arch${i}` }]);
+    await db.query("insert into friendships (user_low, user_high) values ($1, $2)", [L, M]);
+    [{ id: chat }] = await as<{ id: string }>(L, "select get_or_create_direct_conversation($1) as id", [M]);
+    await say(M, "ancien");
+
+    await as(L, "select set_conversation_archived($1, true)", [chat]);
+    expect(await state(L)).toEqual([{ archived: true, hidden: false }]);
+    expect(await state(M)).toHaveLength(0);
+    expect(await as(L, "select unread from list_conversations()")).toEqual([{ unread: 0 }]);
+    await expect(as(M, "select archived_at from conversation_members")).rejects.toThrow("permission denied");
+    await expect(as(N, "select set_conversation_archived($1, true)", [chat])).rejects.toThrow("not_allowed");
+
+    await say(M, "réveil");
+    expect(await state(L)).toEqual([{ archived: false, hidden: false }]);
+
+    await as(L, "select clear_conversation($1)", [chat]);
+    expect(await state(L)).toEqual([{ archived: false, hidden: true }]);
+    expect(await contents(L)).toEqual([]);
+    expect(await contents(M)).toEqual(["ancien", "réveil"]);
+    await expect(as(N, "select clear_conversation($1)", [chat])).rejects.toThrow("not_allowed");
+
+    await say(M, "nouveau");
+    expect(await state(L)).toEqual([{ archived: false, hidden: false }]);
+    expect(await contents(L)).toEqual(["nouveau"]);
+
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

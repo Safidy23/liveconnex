@@ -1,7 +1,9 @@
 "use client";
 
-import { ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, Trash2, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { archiveConversation, clearConversation, DELETE_CONFIRM } from "./conversation-actions";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -36,14 +38,16 @@ type Reaction = { message_id: string; user_id: string; emoji: string };
 
 const CALL = /^(📞|📹) (✖|\d+:\d\d)$/u;
 
-export function Chat({ userId, conversation, canPost: allowed, members, me }: {
+export function Chat({ userId, conversation, canPost: allowed, members, me, archived }: {
   userId: string;
   me: ProfileSummary;
   conversation: ConversationSummary;
   canPost: boolean;
   /** Renseigné pour un groupe. */
   members?: ProfileSummary[];
+  archived: boolean;
 }) {
+  const router = useRouter();
   const group = !!members;
   const [canPost, setCanPost] = useState(allowed);
   const [nicknames, setNicknames] = useState<Record<string, string>>({});
@@ -293,6 +297,13 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
     void deliver(message);
   }
 
+  async function leave(action: () => Promise<string | null>) {
+    const problem = await action();
+    if (problem) return setError(t(problem));
+    router.push("/messages");
+    router.refresh();
+  }
+
   async function remove(message: Message) {
     if (!window.confirm(t("Supprimer ce message pour tout le monde ?"))) return;
     const { data, error } = await supabase.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", message.id).select().single();
@@ -400,6 +411,13 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
             </button>
             <button type="button" className={MENU} onClick={() => { menu.current!.open = false; themeDialog.current?.showModal(); }}>
               <Palette size={18} aria-hidden />{t("Thème")}
+            </button>
+            <button type="button" className={MENU} onClick={() => { menu.current!.open = false; void leave(() => archiveConversation(id, !archived)); }}>
+              {archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
+              {t(archived ? "Désarchiver" : "Archiver")}
+            </button>
+            <button type="button" className={cn(MENU, "text-danger")} onClick={() => { menu.current!.open = false; if (window.confirm(t(DELETE_CONFIRM))) void leave(() => clearConversation(id)); }}>
+              <Trash2 size={18} aria-hidden />{t("Supprimer la discussion")}
             </button>
             {group && (
               <Link href={`/groups/${id}`} className={MENU}><UsersRound size={18} aria-hidden />{t("Infos du groupe")}</Link>

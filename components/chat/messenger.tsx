@@ -1,7 +1,8 @@
 "use client";
 
-import { Paperclip, Search, UsersRound } from "lucide-react";
+import { Archive, ArchiveRestore, MoreHorizontal, Paperclip, Search, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { relationAction } from "@/app/(app)/actions";
 import { cn, Empty } from "@/components/ui";
@@ -9,19 +10,22 @@ import { Avatar } from "@/components/ui/avatar";
 import { ago } from "@/components/feed/types";
 import { GroupForms } from "@/components/group/group-forms";
 import { useOnlineAmong } from "@/hooks/use-presence";
+import { archiveConversation, clearConversation, DELETE_CONFIRM } from "./conversation-actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { ConversationSummary, ProfileSummary } from "@/types/database";
 
-type Filter = "all" | "unread" | "groups";
-const FILTERS: [Filter, string][] = [["all", "Tous"], ["unread", "Non lus"], ["groups", "Groupes"]];
+type Filter = "all" | "unread" | "groups" | "archived";
+const FILTERS: [Filter, string][] = [["all", "Tous"], ["unread", "Non lus"], ["groups", "Groupes"], ["archived", "Archivées"]];
+const ITEM = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
 export function Messenger({ conversations, friends, initial, accessKey }: {
-  conversations: (ConversationSummary & { group?: boolean })[];
+  conversations: (ConversationSummary & { group?: boolean; archived: boolean })[];
   friends: ProfileSummary[];
   initial: Filter;
   accessKey: string;
 }) {
   const t = useT();
+  const router = useRouter();
   const locale = useLocale();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initial);
@@ -31,13 +35,20 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
 
   const wanted = query.trim().toLowerCase();
   const matches = (p: { display_name: string; username: string }) => `${p.display_name} ${p.username}`.toLowerCase().includes(wanted);
-  const shown = conversations.filter((c) => matches(c) && (filter !== "unread" || Number(c.unread) > 0) && (filter !== "groups" || c.group));
+  const shown = conversations.filter((c) => matches(c) && c.archived === (filter === "archived") && (filter !== "unread" || Number(c.unread) > 0) && (filter !== "groups" || c.group));
   const bubbles = friends.slice(0, 40).filter(matches).sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)));
 
   const open = (id: string) =>
     start(async () => {
       const result = await relationAction("message", id);
       if (result) setError(result.error);
+    });
+
+  const change = (action: () => Promise<string | null>) =>
+    start(async () => {
+      const problem = await action();
+      setError(problem ?? "");
+      if (!problem) router.refresh();
     });
 
   return (
@@ -47,7 +58,7 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Rechercher une personne")} aria-label={t("Rechercher une personne")} className="min-h-11 w-full bg-transparent text-base text-fg outline-none placeholder:text-fg-soft" />
       </label>
 
-      {filter !== "groups" && bubbles.length > 0 && (
+      {filter !== "groups" && filter !== "archived" && bubbles.length > 0 && (
         <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none]">
           {bubbles.map((friend) => (
             <li key={friend.id}>
@@ -61,9 +72,9 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
       )}
       {error && <p role="alert" className="text-sm text-danger">{t(error)}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
         {FILTERS.map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={cn("min-h-10 rounded-full px-4 text-sm font-semibold", filter === value ? "bg-brand/12 text-brand" : "text-fg-soft")}>
+          <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={cn("min-h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold", filter === value ? "bg-brand/12 text-brand" : "text-fg-soft")}>
             {t(label)}
           </button>
         ))}
@@ -74,8 +85,8 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
           {shown.map((c) => {
             const unread = Number(c.unread);
             return (
-              <li key={c.id}>
-                <Link href={`/messages/${c.id}`} className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-muted active:bg-muted">
+              <li key={c.id} className="flex items-center">
+                <Link href={`/messages/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 transition hover:bg-muted active:bg-muted">
                   {c.group && !c.avatar_path ? (
                     <span className="grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand to-accent text-white"><UsersRound size={26} aria-hidden /></span>
                   ) : (
@@ -95,10 +106,26 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
                     </span>
                   )}
                 </Link>
+                <details name="conversation-menu" className="relative shrink-0">
+                  <summary aria-label={t("Actions pour {name}", { name: c.display_name })} className="grid size-10 cursor-pointer list-none place-items-center rounded-full text-fg-soft hover:bg-muted [&::-webkit-details-marker]:hidden">
+                    <MoreHorizontal size={20} aria-hidden />
+                  </summary>
+                  <div className="absolute right-0 z-20 w-48 rounded-xl border border-line bg-surface p-1 shadow-lg">
+                    <button type="button" disabled={pending} className={ITEM} onClick={() => change(() => archiveConversation(c.id, !c.archived))}>
+                      {c.archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
+                      {t(c.archived ? "Désarchiver" : "Archiver")}
+                    </button>
+                    <button type="button" disabled={pending} className={cn(ITEM, "text-danger")} onClick={() => { if (window.confirm(t(DELETE_CONFIRM))) change(() => clearConversation(c.id)); }}>
+                      <Trash2 size={18} aria-hidden />{t("Supprimer")}
+                    </button>
+                  </div>
+                </details>
               </li>
             );
           })}
         </ul>
+      ) : filter === "archived" ? (
+        <p className="py-2 text-center text-sm text-fg-soft">{t("Aucune discussion archivée.")}</p>
       ) : filter === "groups" ? (
         <p className="py-2 text-center text-sm text-fg-soft">{t("Vous n’êtes encore dans aucun groupe.")}</p>
       ) : (

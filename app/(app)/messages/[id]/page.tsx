@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat/chat";
-import { listConversations } from "@/lib/conversations";
+import { getConversationStates, listConversations } from "@/lib/conversations";
 import { getGroupMembers, getGroupPhotos, listGroups } from "@/lib/groups";
 import { requireUser } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
@@ -22,5 +22,6 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   }
   const { data: canPost } = await supabase.rpc("can_post", { conversation: id });
   const me = { id: profile.id, username: profile.username, display_name: profile.display_name, avatar_path: profile.avatar_path };
-  return <Chat key={id} me={me} userId={user.id} conversation={conversation} canPost={canPost === true} members={members} />;
+  const archived = (await getConversationStates()).get(id)?.archived ?? false;
+  return <Chat key={id} archived={archived} me={me} userId={user.id} conversation={conversation} canPost={canPost === true} members={members} />;
 }
