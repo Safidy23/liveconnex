@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, AtSign, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
@@ -13,6 +13,7 @@ import { ATTACHMENT_TYPES, checkFile, MAX_ATTACHMENT, messageSchema } from "@/li
 import type { ConversationSummary, Message, ProfileSummary } from "@/types/database";
 import { Attachment } from "./attachment";
 import { NicknameDialog } from "./nickname-dialog";
+import { ScheduledList, SchedulePicker, useScheduled } from "./scheduled";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -232,6 +233,9 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
       sending.current.delete(message.id);
     }
   }, [supabase, id, userId, add, loadLatest]);
+
+  const [scheduling, setScheduling] = useState(false);
+  const scheduled = useScheduled(id, loadLatest);
 
   // Renvoi automatique des messages en attente au retour du réseau.
   const pending = useRef<LocalMessage[]>([]);
@@ -524,6 +528,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
           <Notice>{t(group ? "Seuls les admins peuvent envoyer des messages." : "Vous ne pouvez plus écrire dans cette conversation.")}</Notice>
         ) : (
           <form onSubmit={submit} className="space-y-2">
+            <ScheduledList pending={scheduled.pending} onChanged={() => void scheduled.reload()} />
+            {scheduling && !editing && !file && (
+              <SchedulePicker conversationId={id} content={draft} onClose={() => setScheduling(false)}
+                onDone={() => { setScheduling(false); setDraft(""); setReplyTo(null); void scheduled.reload(); }} />
+            )}
             {(replyTo || editing || file) && (
               <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-1 text-sm">
                 <span className="min-w-0 flex-1 truncate">
@@ -571,6 +580,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
                 <Button variant="ghost" className={TOOL} aria-label={t("Emojis")} aria-expanded={emojis} onClick={() => setEmojis(!emojis)}>
                   <Smile size={20} aria-hidden />
                 </Button>
+                {draft.trim() && !file && !editing && (
+                  <Button variant="ghost" className={TOOL} aria-label={t("Programmer le message")} aria-expanded={scheduling} onClick={() => setScheduling(!scheduling)}>
+                    <CalendarClock size={20} aria-hidden />
+                  </Button>
+                )}
                 {draft.trim() || file || editing ? (
                   <Button type="submit" className={TOOL} aria-label={t("Envoyer")} disabled={!draft.trim() && !file}><Send size={18} aria-hidden /></Button>
                 ) : (

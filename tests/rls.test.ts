@@ -11,7 +11,7 @@ create role anon; create role authenticated;
 create schema auth; create schema storage; create schema realtime;
 create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as
-  $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+  $$ select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), nullif(current_setting('test.uid', true), ''))::uuid $$;
 create table storage.buckets (id text primary key, name text, public boolean,
   file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id serial, bucket_id text, name text);
@@ -354,6 +354,37 @@ describe("mentions et réponses", () => {
     const [third] = await as<{ parent_id: string }>(L, "insert into post_comments (post_id, content, parent_id) values ($1, 'trois', $2) returning parent_id", [post, second]);
     expect(third.parent_id).toBe(first);
     await expect(as(L, "select notify_mentions('@mention1', '', null, $1, 'public')", [L])).rejects.toThrow("permission denied");
+
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
+describe("messages programmés", () => {
+  const ids = ["1", "2"].map((n) => `00000000-0000-4000-8000-00000000050${n}`);
+  const [L, M] = ids;
+
+  it("envoyés à l'échéance, seulement si l'auteur en a encore le droit", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `prog${i}` }]);
+    await db.query("insert into friendships (user_low, user_high) values ($1, $2)", [L, M]);
+    const [{ id: chat }] = await as<{ id: string }>(L, "select get_or_create_direct_conversation($1) as id", [M]);
+    const plan = "insert into scheduled_messages (conversation_id, content, send_at) values ($1, $2, now() + interval '1 hour')";
+
+    await expect(as(L, "insert into scheduled_messages (conversation_id, content, send_at) values ($1, 'hier', now() - interval '1 day')", [chat])).rejects.toThrow("invalid_date");
+    await as(L, plan, [chat, "Bon anniversaire"]);
+    expect(await as(M, "select * from scheduled_messages")).toHaveLength(0);
+    await expect(as(L, "select deliver_due_messages()")).rejects.toThrow("permission denied");
+    expect(await as(L, "select deliver_my_scheduled() as n")).toEqual([{ n: 0 }]);
+
+    await db.query("update scheduled_messages set send_at = now() where sender_id = $1", [L]);
+    await db.query("select deliver_due_messages()");
+    expect(await as(M, "select sender_id, content from messages where conversation_id = $1", [chat])).toEqual([{ sender_id: L, content: "Bon anniversaire" }]);
+    expect(await as(L, "select * from scheduled_messages")).toHaveLength(0);
+
+    await as(L, plan, [chat, "Trop tard"]);
+    await db.query("delete from friendships where user_low = $1 and user_high = $2", [L, M]);
+    await db.query("update scheduled_messages set send_at = now() where sender_id = $1", [L]);
+    expect(await as(L, "select deliver_my_scheduled() as n")).toEqual([{ n: 0 }]);
+    expect(await as(L, "select failed from scheduled_messages")).toEqual([{ failed: true }]);
 
     await db.query("delete from auth.users where id = any($1)", [ids]);
   });
