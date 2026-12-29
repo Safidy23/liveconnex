@@ -10,7 +10,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { ago } from "@/components/feed/types";
 import { GroupForms } from "@/components/group/group-forms";
 import { useOnlineAmong } from "@/hooks/use-presence";
-import { archiveConversation, clearConversation, DELETE_CONFIRM } from "./conversation-actions";
+import { archiveConversation, clearConversation } from "./conversation-actions";
+import { DeleteSheet } from "./delete-sheet";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { ConversationSummary, ProfileSummary } from "@/types/database";
 
@@ -32,6 +33,7 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initial);
   const [error, setError] = useState("");
+  const [doomed, setDoomed] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // Affichage immédiat : la liste change au clic, puis le serveur confirme (ou l'annule).
   const [list, apply] = useOptimistic(conversations, (all, change: { id: string; archived?: boolean }) =>
@@ -58,6 +60,8 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
       setError(problem ?? "");
       if (!problem) router.refresh();
     });
+
+  const target = list.find((c) => c.id === doomed);
 
   return (
     <div className="space-y-4">
@@ -123,7 +127,7 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
                       {c.archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
                       {t(c.archived ? "Désarchiver" : "Archiver")}
                     </button>
-                    <button type="button" className={cn(ITEM, "text-danger")} onClick={(e) => { closeMenu(e.currentTarget); if (window.confirm(t(DELETE_CONFIRM))) change({ id: c.id }, () => clearConversation(c.id)); }}>
+                    <button type="button" className={cn(ITEM, "text-danger")} onClick={(e) => { closeMenu(e.currentTarget); setDoomed(c.id); }}>
                       <Trash2 size={18} aria-hidden />{t("Supprimer")}
                     </button>
                   </div>
@@ -142,6 +146,11 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
         </Empty>
       )}
       {filter === "groups" && <GroupForms friends={friends} accessKey={accessKey} />}
+      {target && (
+        <DeleteSheet name={target.display_name} avatarPath={target.avatar_path} group={target.group} onClose={() => setDoomed(null)}
+          onDelete={() => change({ id: target.id }, () => clearConversation(target.id))}
+          onArchive={target.archived ? undefined : () => change({ id: target.id, archived: true }, () => archiveConversation(target.id, true))} />
+      )}
     </div>
   );
 }

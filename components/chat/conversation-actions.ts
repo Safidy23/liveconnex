@@ -11,5 +11,3 @@ export async function archiveConversation(conversation: string, archived: boolea
 export async function clearConversation(conversation: string) {
   return message((await createClient().rpc("clear_conversation", { conversation })).error);
 }
-
-export const DELETE_CONFIRM = "Supprimer cette discussion pour vous ? Les autres personnes gardent leur historique.";

@@ -3,7 +3,8 @@
 import { Archive, ArchiveRestore, ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, Trash2, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { archiveConversation, clearConversation, DELETE_CONFIRM } from "./conversation-actions";
+import { archiveConversation, clearConversation } from "./conversation-actions";
+import { DeleteSheet } from "./delete-sheet";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -48,6 +49,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
   archived: boolean;
 }) {
   const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
   const group = !!members;
   const [canPost, setCanPost] = useState(allowed);
   const [nicknames, setNicknames] = useState<Record<string, string>>({});
@@ -415,7 +417,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
               {archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
               {t(archived ? "Désarchiver" : "Archiver")}
             </button>
-            <button type="button" className={cn(MENU, "text-danger")} onClick={() => { menu.current!.open = false; if (window.confirm(t(DELETE_CONFIRM))) void leave(() => clearConversation(id)); }}>
+            <button type="button" className={cn(MENU, "text-danger")} onClick={() => { menu.current!.open = false; setDeleting(true); }}>
               <Trash2 size={18} aria-hidden />{t("Supprimer la discussion")}
             </button>
             {group && (
@@ -423,6 +425,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
             )}
           </div>
         </details>
+        {deleting && (
+          <DeleteSheet name={title} avatarPath={conversation.avatar_path} group={!!members} onClose={() => setDeleting(false)}
+            onDelete={() => void leave(() => clearConversation(id))}
+            onArchive={archived ? undefined : () => void leave(() => archiveConversation(id, true))} />
+        )}
         <NicknameDialog ref={nicknameDialog} conversationId={id} people={participants} nicknames={nicknames}
           onSaved={(who, nickname) => {
             setNicknames((all) => Object.fromEntries(Object.entries({ ...all, [who]: nickname }).filter(([, value]) => value)));
