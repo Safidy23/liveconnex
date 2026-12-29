@@ -3,7 +3,7 @@
 import { Archive, ArchiveRestore, MoreHorizontal, Paperclip, Search, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { relationAction } from "@/app/(app)/actions";
 import { cn, Empty } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,6 +18,8 @@ type Filter = "all" | "unread" | "groups" | "archived";
 const FILTERS: [Filter, string][] = [["all", "Tous"], ["unread", "Non lus"], ["groups", "Groupes"], ["archived", "Archivées"]];
 const ITEM = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
+const closeMenu = (button: HTMLElement) => button.closest("details")?.removeAttribute("open");
+
 export function Messenger({ conversations, friends, initial, accessKey }: {
   conversations: (ConversationSummary & { group?: boolean; archived: boolean })[];
   friends: ProfileSummary[];
@@ -31,11 +33,16 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
   const [filter, setFilter] = useState<Filter>(initial);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  // Affichage immédiat : la liste change au clic, puis le serveur confirme (ou l'annule).
+  const [list, apply] = useOptimistic(conversations, (all, change: { id: string; archived?: boolean }) =>
+    change.archived === undefined
+      ? all.filter((c) => c.id !== change.id)
+      : all.map((c) => (c.id === change.id ? { ...c, archived: change.archived!, unread: change.archived ? 0 : c.unread } : c)));
   const online = useOnlineAmong(friends.slice(0, 40).map((f) => f.id));
 
   const wanted = query.trim().toLowerCase();
   const matches = (p: { display_name: string; username: string }) => `${p.display_name} ${p.username}`.toLowerCase().includes(wanted);
-  const shown = conversations.filter((c) => matches(c) && c.archived === (filter === "archived") && (filter !== "unread" || Number(c.unread) > 0) && (filter !== "groups" || c.group));
+  const shown = list.filter((c) => matches(c) && c.archived === (filter === "archived") && (filter !== "unread" || Number(c.unread) > 0) && (filter !== "groups" || c.group));
   const bubbles = friends.slice(0, 40).filter(matches).sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)));
 
   const open = (id: string) =>
@@ -44,8 +51,9 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
       if (result) setError(result.error);
     });
 
-  const change = (action: () => Promise<string | null>) =>
+  const change = (next: { id: string; archived?: boolean }, action: () => Promise<string | null>) =>
     start(async () => {
+      apply(next);
       const problem = await action();
       setError(problem ?? "");
       if (!problem) router.refresh();
@@ -111,11 +119,11 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
                     <MoreHorizontal size={20} aria-hidden />
                   </summary>
                   <div className="absolute right-0 z-20 w-48 rounded-xl border border-line bg-surface p-1 shadow-lg">
-                    <button type="button" disabled={pending} className={ITEM} onClick={() => change(() => archiveConversation(c.id, !c.archived))}>
+                    <button type="button" className={ITEM} onClick={(e) => { closeMenu(e.currentTarget); change({ id: c.id, archived: !c.archived }, () => archiveConversation(c.id, !c.archived)); }}>
                       {c.archived ? <ArchiveRestore size={18} aria-hidden /> : <Archive size={18} aria-hidden />}
                       {t(c.archived ? "Désarchiver" : "Archiver")}
                     </button>
-                    <button type="button" disabled={pending} className={cn(ITEM, "text-danger")} onClick={() => { if (window.confirm(t(DELETE_CONFIRM))) change(() => clearConversation(c.id)); }}>
+                    <button type="button" className={cn(ITEM, "text-danger")} onClick={(e) => { closeMenu(e.currentTarget); if (window.confirm(t(DELETE_CONFIRM))) change({ id: c.id }, () => clearConversation(c.id)); }}>
                       <Trash2 size={18} aria-hidden />{t("Supprimer")}
                     </button>
                   </div>
@@ -129,7 +137,7 @@ export function Messenger({ conversations, friends, initial, accessKey }: {
       ) : filter === "groups" ? (
         <p className="py-2 text-center text-sm text-fg-soft">{t("Vous n’êtes encore dans aucun groupe.")}</p>
       ) : (
-        <Empty title={t(conversations.length ? "Aucun résultat" : "Aucune conversation")}>
+        <Empty title={t(list.length ? "Aucun résultat" : "Aucune conversation")}>
           {friends.length ? t("Touchez un contact pour lui écrire.") : <Link href="/contacts?tab=suggestions" className="text-brand">{t("Trouver des personnes")}</Link>}
         </Empty>
       )}

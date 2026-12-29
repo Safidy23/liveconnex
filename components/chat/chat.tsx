@@ -301,7 +301,6 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
     const problem = await action();
     if (problem) return setError(t(problem));
     router.push("/messages");
-    router.refresh();
   }
 
   async function remove(message: Message) {

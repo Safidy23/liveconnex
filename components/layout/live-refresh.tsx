@@ -9,7 +9,7 @@ export function LiveRefresh() {
   const router = useRouter();
   // La discussion ouverte gère déjà son propre temps réel.
   const tables = /^\/messages\/(?!new$).+/.test(path) ? []
-    : path === "/messages" ? ["messages", "notifications", "friend_requests"]
+    : path === "/messages" ? ["messages", "notifications", "friend_requests", "conversation_members"]
     : path.startsWith("/groups/") ? ["conversations"]
     : ["notifications", "friend_requests"];
   useLive(tables, () => router.refresh());
