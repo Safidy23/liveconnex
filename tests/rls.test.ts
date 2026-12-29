@@ -390,6 +390,31 @@ describe("messages programmés", () => {
   });
 });
 
+describe("thèmes de discussion", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000060${n}`);
+  const [L, M, N] = ids;
+
+  it("changés par les membres uniquement", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `theme${i}` }]);
+    await db.query("insert into friendships (user_low, user_high) values ($1, $2)", [L, M]);
+    const [{ id: chat }] = await as<{ id: string }>(L, "select get_or_create_direct_conversation($1) as id", [M]);
+    const photo = `${chat}/fond.webp`;
+    const add = "insert into storage.objects (bucket_id, name) values ('chat-themes', $1)";
+
+    await expect(as(N, add, [photo])).rejects.toThrow("row-level security");
+    await as(M, add, [photo]);
+    expect(await as(N, "select * from storage.objects where name = $1", [photo])).toHaveLength(0);
+    await as(M, "select set_chat_theme($1, 'ocean', $2)", [chat, photo]);
+    expect(await as(L, "select theme, wallpaper_path from conversations where id = $1", [chat])).toEqual([{ theme: "ocean", wallpaper_path: photo }]);
+    await expect(as(N, "select set_chat_theme($1, 'rose', null)", [chat])).rejects.toThrow("not_allowed");
+    await expect(as(M, "select set_chat_theme($1, 'autre', null)", [chat])).rejects.toThrow("check constraint");
+    await expect(as(M, "select set_chat_theme($1, null, 'ailleurs/x.webp')", [chat])).rejects.toThrow("check constraint");
+
+    await db.query("delete from storage.objects where name = $1", [photo]);
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
@@ -13,6 +13,7 @@ import { ATTACHMENT_TYPES, checkFile, MAX_ATTACHMENT, messageSchema } from "@/li
 import type { ConversationSummary, Message, ProfileSummary } from "@/types/database";
 import { Attachment } from "./attachment";
 import { NicknameDialog } from "./nickname-dialog";
+import { ThemeDialog, type ChatTheme } from "./theme-dialog";
 import { ScheduledList, SchedulePicker, useScheduled } from "./scheduled";
 import { mergeMessages, type LocalMessage } from "./merge";
 import { newId } from "@/lib/id";
@@ -47,6 +48,9 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
   const [canPost, setCanPost] = useState(allowed);
   const [nicknames, setNicknames] = useState<Record<string, string>>({});
   const nicknameDialog = useRef<HTMLDialogElement>(null);
+  const themeDialog = useRef<HTMLDialogElement>(null);
+  const [look, setLook] = useState<ChatTheme>({ theme: null, wallpaper: null });
+  const [wallpaper, setWallpaper] = useState<{ path: string; url: string } | null>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const title = nicknames[conversation.other_id] ?? conversation.display_name;
   const participants = members ?? [{ id: conversation.other_id, username: conversation.username, display_name: conversation.display_name, avatar_path: conversation.avatar_path }, me];
@@ -105,6 +109,20 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
     if (!error) setNicknames(Object.fromEntries(data.map((n) => [n.user_id, n.nickname])));
   }, [supabase, id]);
 
+  const loadTheme = useCallback(async () => {
+    // « * » : les colonnes du thème sont absentes avant leur migration.
+    const { data } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
+    if (data) setLook({ theme: data.theme ?? null, wallpaper: data.wallpaper_path ?? null });
+  }, [supabase, id]);
+
+  useEffect(() => {
+    const path = look.wallpaper;
+    if (!path) return;
+    void supabase.storage.from("chat-themes").createSignedUrl(path, 3600).then(({ data }) => {
+      if (data) setWallpaper({ path, url: data.signedUrl });
+    });
+  }, [supabase, look.wallpaper]);
+
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase
       .from("message_reactions").select("message_id, user_id, emoji, messages!inner(conversation_id)")
@@ -133,7 +151,8 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
     markRead();
     void loadReactions();
     void loadNicknames();
-  }, [supabase, id, conversation.other_id, add, markRead, loadReactions, loadNicknames]);
+    void loadTheme();
+  }, [supabase, id, conversation.other_id, add, markRead, loadReactions, loadNicknames, loadTheme]);
 
   useEffect(() => {
     const filter = `conversation_id=eq.${id}`;
@@ -165,6 +184,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
       })
       .on("broadcast", { event: "reaction" }, () => void loadReactions())
       .on("broadcast", { event: "nickname" }, () => void loadNicknames())
+      .on("broadcast", { event: "theme" }, () => void loadTheme())
       .subscribe();
     typingChannel.current = broadcast;
 
@@ -181,7 +201,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
       void supabase.removeChannel(changes);
       void supabase.removeChannel(broadcast);
     };
-  }, [supabase, id, userId, conversation.other_id, add, loadLatest, loadReactions, loadNicknames, markRead]);
+  }, [supabase, id, userId, conversation.other_id, add, loadLatest, loadReactions, loadNicknames, loadTheme, markRead]);
 
   const lastId = messages.at(-1)?.id;
   useEffect(() => {
@@ -349,7 +369,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
   const lastSeen = seenAt === null ? undefined : [...messages].reverse().find((m) => m.sender_id === userId && !m.state && Date.parse(seenAt) >= Date.parse(m.created_at))?.id;
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-dvh flex-col" data-chat-theme={look.theme ?? undefined}>
       <header className="flex items-center gap-3 border-b border-line bg-surface px-3 py-2">
         <Link href="/messages" aria-label={t("Retour aux conversations")} className="p-2"><ArrowLeft aria-hidden /></Link>
         {group && !conversation.avatar_path ? (
@@ -378,6 +398,9 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
             <button type="button" className={MENU} onClick={() => { menu.current!.open = false; nicknameDialog.current?.showModal(); }}>
               <AtSign size={18} aria-hidden />{t("Pseudos")}
             </button>
+            <button type="button" className={MENU} onClick={() => { menu.current!.open = false; themeDialog.current?.showModal(); }}>
+              <Palette size={18} aria-hidden />{t("Thème")}
+            </button>
             {group && (
               <Link href={`/groups/${id}`} className={MENU}><UsersRound size={18} aria-hidden />{t("Infos du groupe")}</Link>
             )}
@@ -389,6 +412,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
             void typingChannel.current?.send({ type: "broadcast", event: "nickname", payload: {} });
           }} />
       </header>
+      <ThemeDialog ref={themeDialog} conversationId={id} value={look}
+        onSaved={(next) => {
+          setLook(next);
+          void typingChannel.current?.send({ type: "broadcast", event: "theme", payload: {} });
+        }} />
 
       {query !== null && (
         <div className="max-h-60 space-y-2 overflow-y-auto border-b border-line p-3">
@@ -407,7 +435,11 @@ export function Chat({ userId, conversation, canPost: allowed, members, me }: {
         <p role="status" className="bg-muted px-3 py-1 text-center text-xs">{t("Reconnexion au temps réel…")}</p>
       )}
 
-      <div className="flex-1 overflow-y-auto p-3" role="log" aria-label={t("Messages")}>
+      {/* Le voile sur la photo garde les textes lisibles. */}
+      <div className="flex-1 overflow-y-auto bg-cover bg-center p-3" role="log" aria-label={t("Messages")}
+        style={{ backgroundImage: look.wallpaper && wallpaper?.path === look.wallpaper
+          ? `linear-gradient(color-mix(in srgb, var(--bg) 55%, transparent), color-mix(in srgb, var(--bg) 55%, transparent)), url("${wallpaper.url}")`
+          : "var(--chat-bg, none)" }}>
         {status === "loading" && <p role="status" className="text-center text-fg-soft">{t("Chargement…")}</p>}
         {status === "error" && (
           <div className="space-y-2 text-center">

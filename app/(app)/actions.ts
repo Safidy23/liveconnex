@@ -94,6 +94,7 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
       folders.push({ bucket: "message-attachments", prefix: `${conversation_id}/${user.id}` });
       continue;
     }
+    folders.push({ bucket: "chat-themes", prefix: conversation_id });
     const { data: senders } = await admin.storage.from("message-attachments").list(conversation_id);
     for (const sender of senders ?? []) folders.push({ bucket: "message-attachments", prefix: `${conversation_id}/${sender.name}` });
   }
@@ -101,7 +102,7 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
     for (;;) {
       const { data: files, error } = await admin.storage.from(bucket).list(prefix, { limit: 100 });
       // Ces buckets n'existent pas tant que leur migration n'est pas appliquée.
-      if (error && /^(post|story)-media$/.test(bucket) && /not found/i.test(error.message)) break;
+      if (error && /^(post-media|story-media|chat-themes)$/.test(bucket) && /not found/i.test(error.message)) break;
       if (error) return { error: "Suppression des fichiers impossible. Réessayez." };
       if (!files?.length) break;
       const removed = await admin.storage.from(bucket).remove(files.map((f) => `${prefix}/${f.name}`));
