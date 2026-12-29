@@ -2,16 +2,17 @@
 
 import { Bell, LayoutGrid, Menu, MessageSquare, UserRound, Users, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { cn, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
+import { useBadges } from "@/hooks/use-badges";
 import { useOnline } from "@/hooks/use-online";
 import { createClient } from "@/lib/supabase/client";
 import type { ProfileSummary } from "@/types/database";
 import { Logo } from "./logo";
 import { activeHref, groups } from "./nav";
-import { NavEntry } from "./nav-entry";
+import { CountBadge, NavEntry } from "./nav-entry";
 import { useT } from "@/lib/i18n/client";
 import { LanguageSwitcher } from "./language-switcher";
 
@@ -27,36 +28,11 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
   const t = useT();
   const userId = me.id;
   const path = usePathname();
-  const router = useRouter();
   const online = useOnline();
-  const [unread, setUnread] = useState(0);
   const [invite, setInvite] = useState("");
   const drawer = useRef<HTMLDialogElement>(null);
   const current = activeHref(path);
-
-  const refreshUnread = useCallback(async () => {
-    const { count } = await createClient()
-      .from("notifications")
-      .select("id", { count: "exact", head: true })
-      .is("read_at", null);
-    setUnread(count ?? 0);
-  }, []);
-
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel("my-notifications")
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, () => {
-        void refreshUnread();
-        router.refresh();
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") void refreshUnread();
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, refreshUnread, router]);
+  const badges = useBadges(userId, path);
 
   // Ma présence, visible par mes contacts seulement.
   useEffect(() => {
@@ -85,7 +61,11 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
   }
 
   const inConversation = /^\/messages\/(?!new$).+/.test(path);
-  const badge = unread > 99 ? "99+" : unread;
+  const counts: Record<string, [number, string]> = {
+    "/messages": [badges.messages, t("non lus")],
+    "/contacts": [badges.contacts, t("nouveaux")],
+    "/notifications": [badges.alerts, t("non lues")],
+  };
 
   return (
     <div className="flex min-h-dvh">
@@ -98,7 +78,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
           {groups.map((group, index) => (
             <div key={index} className={cn("flex flex-col items-center gap-1", index > 0 && "mt-2 border-t border-line pt-3")}>
               {group.map((item) => (
-                <NavEntry key={item.label} item={item} active={item.href === current} onShare={() => void share()} />
+                <NavEntry key={item.label} item={item} badge={counts[item.href ?? ""]} active={item.href === current} onShare={() => void share()} />
               ))}
             </div>
           ))}
@@ -147,7 +127,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
             {groups.map((group, index) => (
               <div key={index} className={cn(index > 0 && "mt-2 border-t border-line pt-2")}>
                 {group.map((item) => (
-                  <NavEntry key={item.label} item={item} wide active={item.href === current} onShare={() => void share()} onNavigate={() => drawer.current?.close()} />
+                  <NavEntry key={item.label} item={item} badge={counts[item.href ?? ""]} wide active={item.href === current} onShare={() => void share()} onNavigate={() => drawer.current?.close()} />
                 ))}
               </div>
             ))}
@@ -166,11 +146,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
                   <Icon size={22} strokeWidth={1.75} aria-hidden />
                 </span>
                 {t(label)}
-                {href === "/notifications" && unread > 0 && (
-                  <span className="absolute top-1.5 left-1/2 ml-2 rounded-full bg-brand px-1.5 text-[11px] font-bold text-on-brand">
-                    {badge}<span className="sr-only">{" "}{t("non lues")}</span>
-                  </span>
-                )}
+                <CountBadge value={counts[href]} className="absolute top-1.5 left-1/2 ml-2" />
               </Link>
             );
           })}

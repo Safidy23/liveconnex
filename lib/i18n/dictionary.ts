@@ -31,6 +31,7 @@ export const dictionary: Record<string, [string, string]> = {
   "Mon profil": ["My profile", "Ny mombamomba ahy"],
   "non lues": ["unread", "tsy voavaky"],
   "non lus": ["unread", "tsy voavaky"],
+  "nouveaux": ["new", "vaovao"],
   "Invitation": ["Invitation", "Fanasana"],
   "Lien d’invitation copié.": ["Invitation link copied.", "Voadika ny rohy fanasana."],
   "Hors ligne. Reconnexion en attente…": ["Offline. Waiting to reconnect…", "Tsy misy aterineto. Miandry fifandraisana…"],

@@ -5,12 +5,24 @@ import { cn } from "@/components/ui";
 import type { NavItem } from "./nav";
 import { useT } from "@/lib/i18n/client";
 
+/** Pastille d'un compteur du menu : [nombre, libellé pour les lecteurs d'écran]. */
+export function CountBadge({ value, className }: { value?: [number, string]; className?: string }) {
+  if (!value || value[0] < 1) return null;
+  const [count, label] = value;
+  return (
+    <span className={cn("min-w-4.5 rounded-full bg-danger px-1 text-center text-[11px] leading-4.5 font-bold text-white", className)}>
+      {count > 99 ? "99+" : count}<span className="sr-only">{" "}{label}</span>
+    </span>
+  );
+}
+
 export function NavEntry({
-  item, active, wide, onShare, onNavigate,
+  item, active, wide, badge, onShare, onNavigate,
 }: {
   item: NavItem;
   active: boolean;
   wide?: boolean;
+  badge?: [number, string];
   onShare: () => void;
   onNavigate?: () => void;
 }) {
@@ -29,6 +41,7 @@ export function NavEntry({
       <Icon size={21} strokeWidth={1.75} aria-hidden />
       {wide ? <span>{t(item.label)}</span> : <span className="sr-only">{title}</span>}
       {wide && soon && <span className="ml-auto rounded-full border border-line px-2 text-xs">{t("bientôt")}</span>}
+      <CountBadge value={badge} className={wide ? "ml-auto" : "absolute top-0.5 right-0.5"} />
     </>
   );
 
