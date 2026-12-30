@@ -88,7 +88,7 @@ export function InstallButton({ wide, className }: { wide?: boolean; className?:
         <div className="space-y-4 p-5">
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon-192.png" alt="" width={48} height={48} className="rounded-xl" />
+            <img src="/app-192.png" alt="" width={48} height={48} className="rounded-xl" />
             <h2 className="flex-1 font-bold">{t("Installer l’application")}</h2>
             <form method="dialog">
               <button aria-label={t("Fermer")} className="grid size-10 place-items-center rounded-full hover:bg-muted"><X size={18} aria-hidden /></button>
