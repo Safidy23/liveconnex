@@ -20,9 +20,9 @@ export const groups: NavItem[][] = [
     { label: "Confidentialité", icon: Lock, href: "/settings/privacy" },
   ],
   [
-    { label: "Favoris", icon: Star },
+    { label: "Favoris", icon: Star, href: "/favorites" },
     { label: "Inviter", icon: Share2, action: "share" },
-    { label: "Corbeille", icon: Trash2 },
+    { label: "Corbeille", icon: Trash2, href: "/trash" },
     { label: "Historique", icon: History, href: "/notifications" },
     { label: "Nouveau message", icon: MessageSquarePlus, href: "/messages/new" },
     { label: "Paramètres", icon: Settings, href: "/settings" },

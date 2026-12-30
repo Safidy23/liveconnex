@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, MessageCircle, MoreHorizontal, Pencil, SmilePlus, Trash2, Users } from "lucide-react";
+import { Globe, MessageCircle, MoreHorizontal, Pencil, RotateCcw, SmilePlus, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button, Card, cn, inputClass, Notice } from "@/components/ui";
@@ -14,6 +14,7 @@ import { MentionField } from "./mention-field";
 import { RichText } from "@/components/ui/rich-text";
 import { useLive } from "@/hooks/use-live";
 import { FEELINGS } from "@/lib/feelings";
+import { StarButton } from "@/components/favorites/star-button";
 
 const MENU = "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted";
 
@@ -36,6 +37,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   const [visibility, setVisibility] = useState(post.visibility);
   const [edit, setEdit] = useState<{ content: string; visibility: Post["visibility"] } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [trashed, setTrashed] = useState(false);
   // Nouvelle version reçue en direct : le texte et les compteurs suivent.
   const [source, setSource] = useState(post);
   if (source !== post) {
@@ -129,13 +131,24 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
     setError("");
   }
 
+  // Vers la corbeille, sans confirmation : l'annulation est immédiate.
   async function remove() {
-    if (!window.confirm(t("Supprimer cette publication ?"))) return;
     const supabase = createClient();
+    const moved = await supabase.rpc("trash_post", { post: post.id });
+    if (!moved.error) return setTrashed(true);
+    if (moved.error.code !== "PGRST202") return setError(t("Suppression impossible."));
+    if (!window.confirm(t("La corbeille n’est pas encore activée. Supprimer définitivement ?"))) return;
     const { error } = await supabase.from("posts").delete().eq("id", post.id);
     if (error) return setError(t("Suppression impossible."));
     if (post.image_path) await supabase.storage.from("post-media").remove([post.image_path]);
     onDeleted();
+  }
+
+  async function undo() {
+    const { error } = await createClient().rpc("restore_post", { post: post.id });
+    if (error) return setError(t("Action impossible."));
+    setTrashed(false);
+    setError("");
   }
 
   // Une réponse dont le commentaire n'est pas chargé s'affiche au premier niveau.
@@ -159,6 +172,18 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
   const name = post.author?.display_name ?? t("Membre");
   const feeling = post.feeling ? FEELINGS[post.feeling] : undefined;
   const tagged = (post.post_tags ?? []).flatMap((tag) => tag.user ?? []);
+
+  if (trashed)
+    return (
+      <Card className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand/12 text-brand"><Trash2 size={20} aria-hidden /></span>
+        <p role="status" className="min-w-0 flex-1 text-sm">
+          {t("Publication déplacée dans la corbeille.")}
+          {error && <span className="block text-danger">{error}</span>}
+        </p>
+        <Button variant="secondary" onClick={() => void undo()}><RotateCcw size={16} aria-hidden />{" "}{t("Annuler")}</Button>
+      </Card>
+    );
 
   return (
     <Card className="p-0!">
@@ -185,6 +210,7 @@ export function PostCard({ post, me, image, onDeleted }: { post: Post; me: Profi
               <Visibility size={12} aria-label={visibility === "public" ? t("Tous les membres") : t("Contacts")} />
             </p>
           </div>
+          <StarButton kind="post" id={post.id} onError={setError} className="self-start" />
           {own && (
             <details ref={menu} className="relative self-start">
               <summary aria-label={t("Plus d’actions")} className="grid size-11 cursor-pointer list-none place-items-center rounded-full text-fg-soft hover:bg-muted [&::-webkit-details-marker]:hidden">

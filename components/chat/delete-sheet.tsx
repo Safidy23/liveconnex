@@ -13,12 +13,14 @@ type Props = {
   /** Absent quand la discussion est déjà archivée. */
   onArchive?: () => void;
   onClose: () => void;
+  title?: string;
+  detail?: string;
 };
 
 const BUTTON = "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold transition active:scale-[.98]";
 
 /** Confirmation de suppression : feuille qui monte du bas sur téléphone, carte centrée sur grand écran. */
-export function DeleteSheet({ name, avatarPath, group, onDelete, onArchive, onClose }: Props) {
+export function DeleteSheet({ name, avatarPath, group, onDelete, onArchive, onClose, title, detail }: Props) {
   const t = useT();
   // Ouverte dès son affichage ; Échap et le fond la ferment.
   const show = useCallback((dialog: HTMLDialogElement | null) => {
@@ -46,9 +48,9 @@ export function DeleteSheet({ name, avatarPath, group, onDelete, onArchive, onCl
           </span>
         </span>
         <div className="space-y-1">
-          <h2 id="delete-title" className="text-xl font-bold">{t("Supprimer la discussion ?")}</h2>
+          <h2 id="delete-title" className="text-xl font-bold">{title ?? t("Supprimer la discussion ?")}</h2>
           <p className="truncate font-semibold text-brand">{name}</p>
-          <p className="text-sm text-fg-soft">{t("L’historique disparaît pour vous seulement. Les autres personnes gardent leurs messages.")}</p>
+          <p className="text-sm text-fg-soft">{detail ?? t("L’historique disparaît pour vous seulement. Les autres personnes gardent leurs messages. Récupérable 30 jours dans la corbeille.")}</p>
         </div>
         <div className="space-y-2">
           <button type="button" className={`${BUTTON} bg-danger text-white shadow-lg`} onClick={(e) => { e.currentTarget.closest("dialog")!.close(); onDelete(); }}>

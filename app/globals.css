@@ -63,3 +63,41 @@ button, a, summary { touch-action: manipulation; }
 .dark [data-chat-theme="rose"] { --brand: #f9a8d4; --brand-strong: #fbcfe8; --on-brand: #3d0a22; --chat-bg: linear-gradient(#330f22, #1c1015); }
 .dark [data-chat-theme="nuit"] { --brand: #cbd5e1; --brand-strong: #e2e8f0; --on-brand: #0f172a; --chat-bg: linear-gradient(#020617, #111827); }
 .dark [data-chat-theme="soleil"] { --brand: #fbbf24; --brand-strong: #fcd34d; --on-brand: #331c02; --chat-bg: linear-gradient(#33230a, #221013); }
+
+/* Écran de démarrage. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5rem;
+  background: var(--bg, #fff9f6);
+  color: #cf3a0e;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  /* Sans JavaScript, il ne doit jamais rester bloqué. */
+  animation: splash-timeout 0s linear 8s forwards;
+}
+.splash[data-leaving] { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.splash-mark { position: relative; display: grid; place-items: center; }
+.splash-mark img { position: relative; border-radius: 1.5rem; animation: splash-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.splash-app { display: none; }
+.splash-ring { position: absolute; width: 6rem; height: 6rem; border-radius: 9999px; border: 2px solid currentColor; opacity: 0; animation: splash-ring 1.5s ease-out infinite; }
+.splash-bar { width: 9rem; height: 0.3rem; overflow: hidden; border-radius: 9999px; background: color-mix(in srgb, currentColor 18%, transparent); }
+.splash-bar span { display: block; width: 40%; height: 100%; border-radius: inherit; background: currentColor; animation: splash-slide 1s ease-in-out infinite; }
+.splash-tagline { font-size: 0.875rem; font-weight: 600; letter-spacing: 0.02em; opacity: 0.85; }
+@media (display-mode: standalone) {
+  .splash, .dark .splash { background: #020a38; color: #38d6ff; }
+  .splash-web { display: none; }
+  .splash-app { display: block; }
+}
+@keyframes splash-pop { from { opacity: 0; transform: scale(0.5); } }
+@keyframes splash-ring { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+@keyframes splash-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes splash-timeout { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash-mark img, .splash-ring, .splash-bar span { animation: none; }
+  .splash-bar span { width: 100%; }
+}

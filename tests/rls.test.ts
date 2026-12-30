@@ -454,6 +454,66 @@ describe("discussions archivées et supprimées", () => {
   });
 });
 
+describe("favoris et corbeille", () => {
+  const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000080${n}`);
+  const [L, M, N] = ids;
+
+  it("publications : cachées, restaurables, puis supprimées définitivement", async () => {
+    for (const [i, id] of ids.entries()) await db.query("insert into auth.users values ($1, $2)", [id, { username: `trash${i}` }]);
+    await db.query("insert into friendships (user_low, user_high) values ($1, $2)", [L, M]);
+    await as(L, "insert into posts (content) values ('à jeter')");
+    const [{ id: post }] = await as<{ id: string }>(M, "select id from posts where author_id = $1", [L]);
+    await as(M, "insert into favorites (post_id) values ($1)", [post]);
+    await expect(as(N, "insert into favorites (post_id) values ($1)", [post])).rejects.toThrow("row-level security");
+    expect(await as(L, "select * from favorites")).toHaveLength(0);
+
+    await expect(as(M, "select trash_post($1)", [post])).rejects.toThrow("not_allowed");
+    await as(L, "select trash_post($1)", [post]);
+    expect(await as(M, "select * from posts where id = $1", [post])).toHaveLength(0);
+    expect(await as(L, "select * from posts where id = $1", [post])).toHaveLength(0);
+    await expect(as(M, "insert into post_comments (post_id, content) values ($1, 'trop tard')", [post])).rejects.toThrow("row-level security");
+    expect(await as(M, "select * from my_trashed_posts()")).toHaveLength(0);
+    expect(await as(L, "select content from my_trashed_posts()")).toEqual([{ content: "à jeter" }]);
+
+    await as(L, "select restore_post($1)", [post]);
+    expect(await as(M, "select * from posts where id = $1", [post])).toHaveLength(1);
+    await expect(as(L, "select purge_post($1)", [post])).rejects.toThrow("not_allowed");
+    await as(L, "select trash_post($1)", [post]);
+    await db.query("update posts set deleted_at = now() - interval '31 days' where id = $1", [post]);
+    await expect(as(L, "select restore_post($1)", [post])).rejects.toThrow("not_allowed");
+    await as(L, "select purge_expired_posts()");
+    expect((await db.query("select * from posts where id = $1", [post])).rows).toHaveLength(0);
+    expect(await as(M, "select * from favorites")).toHaveLength(0);
+  });
+
+  it("discussions : restaurables depuis la corbeille", async () => {
+    const [{ id: chat }] = await as<{ id: string }>(L, "select get_or_create_direct_conversation($1) as id", [M]);
+    const count = async () => (await as(L, "select * from messages where conversation_id = $1", [chat])).length;
+    await as(M, "insert into messages (conversation_id, content) values ($1, 'salut')", [chat]);
+    const [{ id: message }] = await as<{ id: string }>(L, "select id from messages where conversation_id = $1", [chat]);
+    await as(L, "insert into favorites (message_id) values ($1)", [message]);
+    await expect(as(N, "insert into favorites (message_id) values ($1)", [message])).rejects.toThrow("row-level security");
+
+    await as(L, "select clear_conversation($1)", [chat]);
+    expect(await count()).toBe(0);
+    expect(await as(L, "select title from my_trashed_conversations()")).toEqual([{ title: "trash1" }]);
+    expect(await as(M, "select * from my_trashed_conversations()")).toHaveLength(0);
+    await as(L, "select restore_conversation($1)", [chat]);
+    expect(await count()).toBe(1);
+
+    await as(L, "select clear_conversation($1)", [chat]);
+    await as(L, "select purge_conversation($1)", [chat]);
+    expect(await as(L, "select * from my_trashed_conversations()")).toHaveLength(0);
+    await expect(as(L, "select restore_conversation($1)", [chat])).rejects.toThrow("not_allowed");
+    await as(M, "insert into messages (conversation_id, content) values ($1, 'suite')", [chat]);
+    await as(L, "select clear_conversation($1)", [chat]);
+    await as(L, "select restore_conversation($1)", [chat]);
+    expect(await count()).toBe(1); // ce qui a été supprimé définitivement ne revient pas
+
+    await db.query("delete from auth.users where id = any($1)", [ids]);
+  });
+});
+
 describe("publications", () => {
   let post: string;
 

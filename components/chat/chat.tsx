@@ -1,10 +1,11 @@
 "use client";
 
-import { Archive, ArchiveRestore, ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, Trash2, UsersRound, Video, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, AtSign, CalendarClock, Clock, ImageIcon, Mic, MoreHorizontal, MoreVertical, Palette, Paperclip, Phone, Reply, Search, Send, Smile, Star, Trash2, UsersRound, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { archiveConversation, clearConversation } from "./conversation-actions";
 import { DeleteSheet } from "./delete-sheet";
+import { toggleFavorite, useFavorites } from "@/lib/favorites-client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, cn, Empty, inputClass, Notice } from "@/components/ui";
 import { Avatar } from "@/components/ui/avatar";
@@ -50,6 +51,7 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
 }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const favorites = useFavorites();
   const group = !!members;
   const [canPost, setCanPost] = useState(allowed);
   const [nicknames, setNicknames] = useState<Record<string, string>>({});
@@ -543,8 +545,9 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
                   </button>
                 )}
               </div>
-              {(open || last) && (
+              {(open || last || favorites.message.has(m.id)) && (
                 <p className="mt-0.5 flex items-center gap-1 px-9 text-[11px] text-fg-soft">
+                  {favorites.message.has(m.id) && <Star size={11} fill="currentColor" className="text-amber-500" aria-label={t("Favori")} />}
                   {m.edited_at && !m.deleted_at && t("modifié · ")}
                   <time dateTime={m.created_at}>{time(m.created_at)}</time>
                   {mine && m.state === "sending" && <Clock size={12} aria-label={t("Envoi en cours")} />}
@@ -569,6 +572,10 @@ export function Chat({ userId, conversation, canPost: allowed, members, me, arch
                   {canPost && mine && now - Date.parse(m.created_at) < EDIT_WINDOW && m.content && (
                     <button type="button" onClick={() => { setEditing(m); setReplyTo(null); setDraft(m.content); setSelected(null); }}>{t("Modifier")}</button>
                   )}
+                  <button type="button" className="inline-flex items-center gap-1" aria-pressed={favorites.message.has(m.id)}
+                    onClick={() => void toggleFavorite("message", m.id).then((problem) => setError(problem ? t(problem) : ""))}>
+                    <Star size={14} aria-hidden fill={favorites.message.has(m.id) ? "currentColor" : "none"} />{t(favorites.message.has(m.id) ? "Retirer" : "Favori")}
+                  </button>
                   {mine && <button type="button" className="text-danger" onClick={() => void remove(m)}>{t("Supprimer")}</button>}
                 </div>
               )}

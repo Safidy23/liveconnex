@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/feed",
     scope: "/",
     display: "standalone",
-    background_color: "#fff9f6",
+    background_color: "#020a38",
     theme_color: "#cf3a0e",
     lang: "fr",
     icons: [
