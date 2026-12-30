@@ -10,6 +10,7 @@ import { useBadges } from "@/hooks/use-badges";
 import { useOnline } from "@/hooks/use-online";
 import { createClient } from "@/lib/supabase/client";
 import type { ProfileSummary } from "@/types/database";
+import { InstallButton } from "./install-button";
 import { Logo } from "./logo";
 import { activeHref, groups } from "./nav";
 import { CountBadge, NavEntry } from "./nav-entry";
@@ -83,6 +84,7 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
             </div>
           ))}
         </nav>
+        <InstallButton className="mt-2" />
         <Link href="/profile" aria-label={t("Mon profil")} className="mt-2"><Avatar name={me.display_name} path={me.avatar_path} size={36} /></Link>
       </aside>
 
@@ -93,7 +95,9 @@ export function AppShell({ me, showPresence, children }: { me: ProfileSummary; s
               <Menu aria-hidden />
             </button>
             <Logo href="/feed" />
-            <Link href="/profile" aria-label={t("Mon profil")} className="ml-auto mr-2"><Avatar name={me.display_name} path={me.avatar_path} size={34} /></Link>
+            <span className="ml-auto" />
+            <InstallButton />
+            <Link href="/profile" aria-label={t("Mon profil")} className="mr-2"><Avatar name={me.display_name} path={me.avatar_path} size={34} /></Link>
           </header>
         )}
         {!online && <div className="px-4 pt-2"><Notice kind="error">{t("Hors ligne. Reconnexion en attente…")}</Notice></div>}

@@ -1,3 +1,4 @@
+import { InstallButton } from "@/components/layout/install-button";
 import { Logo } from "@/components/layout/logo";
 import { Card, Notice } from "@/components/ui";
 import { isConfigured } from "@/lib/env";
@@ -11,6 +12,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       <div className="space-y-3 text-center"><div><Logo large /></div><LanguageSwitcher /></div>
       {!isConfigured && <Notice>{t("Supabase n’est pas encore configuré : renseignez les variables de .env.example.")}</Notice>}
       <Card className="space-y-4 p-6">{children}</Card>
+      <InstallButton wide />
     </main>
   );
 }
