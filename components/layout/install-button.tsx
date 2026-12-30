@@ -1,9 +1,10 @@
 "use client";
 
-import { Download, Share, X } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Check, Copy, Download, ExternalLink, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/components/ui";
 import { useT } from "@/lib/i18n/client";
+import { chromeIntent, installGuide } from "@/lib/install-guide";
 
 /** Événement d'installation de Chrome (Android et ordinateur). */
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
@@ -35,10 +36,13 @@ function subscribe(listener: () => void) {
 // Déjà ouvert comme application : rien à proposer.
 const state = () => (installed || window.matchMedia("(display-mode: standalone)").matches ? "hidden" : deferred ? "ready" : "manual");
 
+const ACTION = "flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand/12 px-4 font-semibold text-brand";
+
 export function InstallButton({ wide, className }: { wide?: boolean; className?: string }) {
   const t = useT();
   const status = useSyncExternalStore(subscribe, state, () => "hidden");
   const help = useRef<HTMLDialogElement>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "production") void navigator.serviceWorker?.register("/sw.js").catch(() => {});
@@ -55,10 +59,8 @@ export function InstallButton({ wide, className }: { wide?: boolean; className?:
     emit();
   }
 
-  const apple = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const steps = apple
-    ? ["Touchez le bouton Partager du navigateur.", "Choisissez « Sur l’écran d’accueil ».", "Touchez « Ajouter »."]
-    : ["Ouvrez le menu ⋮ du navigateur.", "Choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».", "Confirmez l’installation."];
+  // Calculé seulement après l'affichage du bouton, donc dans le navigateur.
+  const { steps, inApp } = installGuide(navigator.userAgent, navigator.maxTouchPoints);
 
   return (
     <>
@@ -96,10 +98,23 @@ export function InstallButton({ wide, className }: { wide?: boolean; className?:
             {steps.map((step, index) => (
               <li key={step} className="flex items-center gap-3">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand/12 font-bold text-brand">{index + 1}</span>
-                <span>{t(step)}{apple && index === 0 && <Share size={16} aria-hidden className="ml-1 inline" />}</span>
+                <span>{t(step)}</span>
               </li>
             ))}
           </ol>
+          {inApp === "android" && (
+            <a href={chromeIntent(window.location.href)} className={ACTION}>
+              <ExternalLink size={18} aria-hidden />{t("Ouvrir dans Chrome")}
+            </a>
+          )}
+          {inApp && (
+            <>
+              <input readOnly value={window.location.origin} aria-label={t("Lien du site")} onFocus={(e) => e.target.select()} className="w-full rounded-xl border border-line bg-muted px-3 py-2 text-sm" />
+              <button type="button" className={ACTION} onClick={() => void navigator.clipboard?.writeText(window.location.origin).then(() => setCopied(true))}>
+                {copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}{t(copied ? "Lien copié." : "Copier le lien")}
+              </button>
+            </>
+          )}
           <p className="text-xs text-fg-soft">{t("Si l’application est déjà installée, ouvrez-la depuis votre écran d’accueil.")}</p>
         </div>
       </dialog>

@@ -7,6 +7,8 @@ import { getLocale } from "@/lib/i18n/server";
 export const metadata: Metadata = {
   title: { default: "LIVE CONNEX", template: "%s · LIVE CONNEX" },
   description: "Connecter. Communiquer. Partager.",
+  // iPhone : ouverture en plein écran depuis l’écran d’accueil.
+  appleWebApp: { capable: true, title: "LiveConnex", statusBarStyle: "default" },
 };
 export const viewport: Viewport = {
   viewportFit: "cover",
